@@ -4,10 +4,11 @@
 
 # Mystify
 
-**A fast, native Windows player for your Spotify library and local music, built in Rust.**
+**A fast, native Windows and Linux player for your Spotify library and local music, built in Rust.**
 
 [![Latest release](https://img.shields.io/github/v/release/Angelydapeely56/Mystify?style=flat-square&color=b69aff&label=release)](https://github.com/Angelydapeely56/Mystify/releases/latest)
 [![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%2F%2011-3787e5?style=flat-square)](#install)
+[![Linux x86_64](https://img.shields.io/badge/Linux-x86__64-f0b429?style=flat-square)](#linux)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-dea584?style=flat-square)](#build-from-source)
 [![MIT license](https://img.shields.io/badge/license-MIT-48c6a9?style=flat-square)](LICENSE)
 
@@ -36,6 +37,8 @@ See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full changelog.
 
 ## Install
 
+### Windows
+
 1. Open [the latest release](https://github.com/Angelydapeely56/Mystify/releases/latest). Download **Mystify-\*-Setup.exe** to install or **Mystify-\*-Portable.exe** to run without installing.
 2. Windows builds are unsigned. In PowerShell, verify the download by comparing its hash with the matching line in **SHA256SUMS.txt** on the release page (discard the file if they differ):
    ```powershell
@@ -44,6 +47,20 @@ See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full changelog.
 3. Run the verified file, sign in with Spotify, and select **This computer** in Devices for local playback. Some features require Spotify Premium.
 
 **Upgrading from an earlier Stopify build?** Mystify automatically hands off to/from previous `Stopify.exe` instances and migrates your existing profile to `%LOCALAPPDATA%\mystify` on first launch if that folder is free. Installed and portable builds share that profile.
+
+### Linux
+
+For 64-bit x86 systems with glibc 2.35 or newer (such as Ubuntu 22.04, Debian 12, and Fedora 36), a Vulkan driver, and PipeWire, PulseAudio, or ALSA for sound. Choosing folders needs `zenity` or `kdialog`.
+
+1. From [the latest release](https://github.com/Angelydapeely56/Mystify/releases/latest), download **Mystify-\*-x86_64.AppImage**, or **Mystify-\*-linux-x86_64** for the plain program, together with **SHA256SUMS.txt**.
+2. In the download folder, check the file, make it executable, and start it:
+   ```bash
+   sha256sum -c --ignore-missing SHA256SUMS.txt
+   chmod +x Mystify-*-x86_64.AppImage
+   ./Mystify-*-x86_64.AppImage
+   ```
+
+Not on Linux yet: global hotkeys while another window is focused, volume and EQ per audio output, and automatic themes that follow the system. Your Spotify login is stored unencrypted in a file that only your user account can read.
 
 ## Make it yours
 
@@ -139,7 +156,11 @@ Mystify runs extensions inside a sandboxed **QuickJS** runtime. Use the native `
 
 ## Build from source
 
-Requires [Rust](https://rustup.rs) and the **Visual Studio C++ Build Tools** on Windows.
+Requires [Rust](https://rustup.rs) and a C compiler:
+
+- **Windows:** the Visual Studio C++ Build Tools.
+- **Debian and Ubuntu:** `sudo apt install build-essential pkg-config libasound2-dev libssl-dev`
+- **Arch:** `sudo pacman -S --needed base-devel alsa-lib openssl`
 
 ```bash
 git clone https://github.com/Angelydapeely56/Mystify.git
@@ -147,7 +168,7 @@ cd Mystify
 cargo build --locked --release -p mystify
 ```
 
-Cargo outputs the executable to `target/release/Mystify.exe`.
+Cargo outputs the executable to `target/release/Mystify.exe`, or `target/release/Mystify` on Linux. To make the Linux downloads, build with `--features vendored-tls` and run `scripts/package-linux.sh`.
 
 Run the test suite from the repository root:
 

@@ -1,6 +1,6 @@
-# Makes the Windows installer and publishes it as a GitHub release.
+# Makes the Windows installer and the Linux downloads and publishes them as a GitHub release.
 # A release only happens when someone starts this by hand on main. A pull request that touches the
-# installer builds the same files to try them, and publishes nothing.
+# packaging builds the same files to try them, and publishes nothing.
 name: Release
 
 on:
@@ -9,6 +9,8 @@ on:
     paths:
       - .github/workflows/release.yml
       - scripts/package-windows.ps1
+      - scripts/package-linux.sh
+      - assets/linux/**
       - crates/mystify/src/setup.rs
       - crates/mystify/src/setup/**
 
@@ -69,9 +71,33 @@ jobs:
           path: dist/windows/
           if-no-files-found: error
 
+  linux:
+    needs: check
+    # The oldest Ubuntu to run on: a program needs at least the glibc it was built with.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libssl-dev pkg-config squashfs-tools
+      - name: Test
+        run: cargo test --locked -p rust-glass -p mystify -p mystify-player -p mystify-audio
+      - name: Build
+        run: cargo build --locked --release -p mystify --features vendored-tls
+      - name: Package
+        run: ./scripts/package-linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/linux/
+          if-no-files-found: error
+
   publish:
     if: github.event_name == 'workflow_dispatch'
-    needs: [check, windows]
+    needs: [check, windows, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -80,13 +106,24 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: windows
-          path: files
+          path: files/windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: files/linux
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.check.outputs.version }}
         run: |
-          (cd files && sha256sum -c SHA256SUMS.txt)
+          # One list for all downloads: the app looks its update up in SHA256SUMS.txt.
+          mkdir release
+          for system in windows linux; do
+            (cd "files/$system" && sha256sum -c SHA256SUMS.txt)
+            cat "files/$system/SHA256SUMS.txt" >> release/SHA256SUMS.txt
+            rm "files/$system/SHA256SUMS.txt"
+            mv "files/$system"/* release/
+          done
           tail -n +2 RELEASE_NOTES.md > notes.md
           # GitHub adds the list of merged pull requests and the link to all changes, once there is
           # an earlier release to compare with.
@@ -94,5 +131,5 @@ jobs:
           if [ -n "$(gh release list --limit 1)" ]; then
             changes=(--generate-notes)
           fi
-          gh release create "v$VERSION" files/* --target "$GITHUB_SHA" \
+          gh release create "v$VERSION" release/* --target "$GITHUB_SHA" \
             --title "Mystify $VERSION" --notes-file notes.md "${changes[@]}"

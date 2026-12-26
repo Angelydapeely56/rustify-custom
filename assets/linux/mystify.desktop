@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Mystify
+GenericName=Music Player
+Comment=Play your Spotify library and local music
+Exec=Mystify
+Icon=mystify
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=music;spotify;player;lyrics;
+StartupWMClass=mystify

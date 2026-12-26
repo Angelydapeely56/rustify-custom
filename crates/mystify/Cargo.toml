@@ -12,6 +12,8 @@ path = "src/main.rs"
 [features]
 # Dev only, never in a release: offline fixtures, scripted walks and the runtime tuner.
 lab = ["mystify-player/lab"]
+# For the Linux downloads: brings its own OpenSSL, as distributions ship different versions of it.
+vendored-tls = ["reqwest/native-tls-vendored"]
 
 [dependencies]
 rust-glass = { path = "../../vendor/rust-glass" }
