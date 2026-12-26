@@ -883,10 +883,13 @@ pub fn right(ui: &mut Ui, a: Rect, s: &str, size: f32, weight: Weight, c: Color)
 
 /// The five bars of the logo mark the current track; they move while it plays.
 pub fn bars(ui: &mut Ui, mid: Vec2, size: f32, playing: bool) {
-    // Low quality is the energy saver.
-    let moving = playing && !ui.ctx.theme.reduce_motion && ui.ctx.quality != Quality::Low;
+    // Pause decorative bar animation when unfocused or in energy saver to avoid continuous GPU wakeups.
+    let moving = playing
+        && ui.ctx.input.focused
+        && !ui.ctx.theme.reduce_motion
+        && ui.ctx.quality != Quality::Low;
     if moving {
-        ui.ctx.request_repaint_after(Duration::from_millis(66));
+        ui.ctx.request_repaint_after(Duration::from_millis(100));
     }
     let time = (ui.ctx.time % 3600.) as f32;
     let mut p = ui.painter();
@@ -1069,9 +1072,9 @@ struct ImageEntry {
     old: bool,
 }
 // Base RGBA surfaces, before GPU mipmaps, which add a third. Keep the memory
-// cache small; older covers reload quickly from the on-disk cover cache.
-const ART_BUDGET: usize = 32 * 1024 * 1024;
-const MAX_ART_IMAGES: usize = 48;
+// cache compact; older covers reload quickly from the on-disk cover cache.
+const ART_BUDGET: usize = 24 * 1024 * 1024;
+const MAX_ART_IMAGES: usize = 40;
 const MAX_PENDING_ART: usize = 32;
 /// Covers are kept no larger than this until one is shown larger. A power of two, because older
 /// GPUs round textures with mipmaps up to one: 640 pixels take as much memory as 1024.
@@ -1217,6 +1220,26 @@ impl Art {
             ctx.remove_image(e.id);
             if let Some(blur) = e.blur {
                 ctx.remove_image(blur);
+            }
+        }
+    }
+
+    /// Releases offscreen cover textures from GPU VRAM while hidden in the system tray.
+    /// Keeps the active wallpaper intact and reloads covers instantly from the on-disk cache on restore.
+    pub fn trim_idle(&mut self, ctx: &mut Context) {
+        let drop_keys: Vec<String> = self
+            .images
+            .iter()
+            .filter(|(_, e)| e.blur.is_none_or(|b| Some(b) != self.wall && Some(b) != self.previous))
+            .map(|(k, _)| k.clone())
+            .collect();
+        for key in drop_keys {
+            if let Some(e) = self.images.remove(&key) {
+                self.bytes = self.bytes.saturating_sub(e.bytes);
+                ctx.remove_image(e.id);
+                if let Some(blur) = e.blur {
+                    ctx.remove_image(blur);
+                }
             }
         }
     }

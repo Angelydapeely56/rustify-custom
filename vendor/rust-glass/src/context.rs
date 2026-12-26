@@ -417,7 +417,7 @@ impl Context {
             ime_area: None,
             next_image: 1,
             states: HashMap::new(),
-            retention: 300.0,
+            retention: 90.0,
             hidden: 0,
             repaint_at: None,
             waker: None,
@@ -779,11 +779,14 @@ impl Context {
         // Both the frames and the time must have passed, so a window that
         // draws all the time, such as one with a level meter, keeps the state
         // of a page it left a moment ago.
-        if self.frame.is_multiple_of(600) {
+        if self.frame.is_multiple_of(300) {
             let (f, now, keep) = (self.frame, self.time, self.retention);
-            self.states.retain(|_, v| f - v.1 < 1200 || now - v.2 < keep);
-            self.adapt.retain(|_, a| f - a.used < 1200 || now - a.used_time < keep);
-            self.morphs.retain(|_, m| f - m.seen < 1200);
+            self.states.retain(|_, v| f - v.1 < 900 || now - v.2 < keep);
+            if self.states.capacity() > 1024 && self.states.len() * 4 < self.states.capacity() {
+                self.states.shrink_to_fit();
+            }
+            self.adapt.retain(|_, a| f - a.used < 900 || now - a.used_time < keep);
+            self.morphs.retain(|_, m| f - m.seen < 900);
         }
         let mut order: Vec<usize> =
             (0..self.layers.len()).filter(|&i| self.layers[i].used == self.frame).collect();

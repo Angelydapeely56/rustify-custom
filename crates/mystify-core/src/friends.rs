@@ -502,6 +502,9 @@ async fn load_live_friends(api: &ApiClient, sp: &SpClient) -> Result<Vec<FriendA
 
     if !fetched_profiles.is_empty() {
         if let Ok(mut guard) = profile_cache().lock() {
+            if guard.len() + fetched_profiles.len() > 256 {
+                guard.clear();
+            }
             for (uri, name, image_url) in fetched_profiles {
                 guard.insert(uri, (name, image_url));
             }
@@ -509,6 +512,9 @@ async fn load_live_friends(api: &ApiClient, sp: &SpClient) -> Result<Vec<FriendA
     }
     if !fetched_playlists.is_empty() {
         if let Ok(mut guard) = playlist_name_cache().lock() {
+            if guard.len() + fetched_playlists.len() > 256 {
+                guard.clear();
+            }
             for (pid, name) in fetched_playlists {
                 guard.insert(pid, name);
             }

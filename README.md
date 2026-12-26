@@ -45,6 +45,8 @@ See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full changelog.
 
 **Upgrading from an earlier Stopify build?** Mystify automatically hands off to/from previous `Stopify.exe` instances and migrates your existing profile to `%LOCALAPPDATA%\mystify` on first launch if that folder is free. Installed and portable builds share that profile.
 
+**On Linux or macOS?** Official builds are Windows-only for now — see [Platform support & running on Linux](#linux-build-from-source).
+
 ## Make it yours
 
 | Appearance | Listening | Discovery |
@@ -140,7 +142,9 @@ Mystify runs extensions inside a sandboxed **QuickJS** runtime. Use the native `
 
 ## Build from source
 
-Requires [Rust](https://rustup.rs) and the **Visual Studio C++ Build Tools** on Windows.
+### Windows
+
+Requires [Rust](https://rustup.rs) (1.90+) and the **Visual Studio C++ Build Tools**.
 
 ```bash
 git clone https://github.com/Angelydapeely56/Mystify.git
@@ -149,6 +153,39 @@ cargo build --locked --release -p mystify
 ```
 
 Cargo outputs the executable to `target/release/Mystify.exe`.
+
+### Linux (build from source)
+
+> [!NOTE]
+> **Platform support (Linux & macOS):** Official prebuilt releases are **Windows-only**, and we will not be adding official releases for new operating systems anytime soon. Mystify is still in early development and we are focusing on polishing performance and features on Windows first. I'm a high school student and don't have the hardware or specs to test on platforms like macOS, and shipping official Linux builds comes with extra maintenance around GPU drivers (especially NVIDIA / Vulkan setups). Once Mystify is more polished, we may revisit official Linux builds. In the meantime, you're welcome to clone the repo, run it locally on Linux, tweak or fix anything for your setup, and open an issue or PR with suggestions!
+
+Linux builds are **experimental and untested** — expect rough edges depending on your distro and GPU driver. You'll need [Rust](https://rustup.rs) (1.90+), a C compiler, a working **Vulkan** driver (Mesa or NVIDIA Vulkan ICD), and the ALSA / OpenSSL development headers:
+
+- **Ubuntu / Debian:**
+  ```bash
+  sudo apt install build-essential pkg-config libasound2-dev libssl-dev
+  ```
+- **Fedora:**
+  ```bash
+  sudo dnf install gcc pkgconf-pkg-config alsa-lib-devel openssl-devel
+  ```
+- **Arch Linux:**
+  ```bash
+  sudo pacman -S base-devel pkgconf alsa-lib openssl
+  ```
+
+Then clone, build, and run:
+
+```bash
+git clone https://github.com/Angelydapeely56/Mystify.git
+cd Mystify
+cargo build --locked --release -p mystify
+./target/release/Mystify
+```
+
+Or run directly with `cargo run --locked --release -p mystify`. If you run into rendering issues on Wayland/X11 or NVIDIA, check that Vulkan is working (`vulkaninfo`) or try launching with `WINIT_UNIX_BACKEND=x11`.
+
+### Run tests
 
 Run the test suite from the repository root:
 

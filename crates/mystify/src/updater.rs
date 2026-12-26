@@ -572,6 +572,7 @@ fn write_user_desktop(exe: &Path) {
 }
 
 fn prune_previous() {
+    prune_stale_parts(&update_dir());
     // Backups are next to the .AppImage, not inside the mount.
     #[cfg(target_os = "linux")]
     if let Some(app) = own_appimage() {
@@ -579,6 +580,30 @@ fn prune_previous() {
     }
     if let Ok(exe) = std::env::current_exe() {
         prune_backups(&exe)
+    }
+}
+
+/// Removes abandoned `.part` download files left behind after an abrupt crash or power loss.
+fn prune_stale_parts(dir: &Path) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let stale = Duration::from_secs(60 * 60);
+    for entry in entries.flatten() {
+        let file = entry.file_name();
+        let Some(name) = file.to_str() else { continue };
+        if !name.ends_with(".part") {
+            continue;
+        }
+        let old = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age >= stale);
+        if old {
+            let _ = fs::remove_file(entry.path());
+        }
     }
 }
 
@@ -594,7 +619,9 @@ fn prune_backups(exe: &Path) {
     for entry in entries.flatten() {
         let file = entry.file_name();
         let Some(name) = file.to_str() else { continue };
-        if name.starts_with(&prefix) && name.ends_with(".previous") {
+        let own_backup = name.starts_with(&prefix) && (name.ends_with(".previous") || name.ends_with(".update"));
+        let legacy_backup = name.to_ascii_lowercase().starts_with("stopify.exe.") && name.ends_with(".previous");
+        if own_backup || legacy_backup {
             let _ = fs::remove_file(entry.path());
         }
     }

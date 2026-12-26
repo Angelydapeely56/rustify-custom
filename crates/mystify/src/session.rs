@@ -1893,11 +1893,13 @@ impl Desk {
         } else if busy {
             35
         } else if !self.audio.is_playing() {
-            1500
+            if ctx.input.focused { 2000 } else { 3000 }
         } else if self.v.expanded || matches!(self.v.pane, Pane::Lyrics | Pane::Details) {
-            125
-        } else {
+            if ctx.input.focused { 125 } else { 250 }
+        } else if ctx.input.focused {
             200
+        } else {
+            500
         })
     }
     fn sync_canvas(&mut self, ctx: &mut Context) {
