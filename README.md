@@ -12,7 +12,7 @@
 [![MIT license](https://img.shields.io/badge/license-MIT-48c6a9?style=flat-square)](LICENSE)
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Mystify-ff5e5b?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/livasky)
 
-[**Download for Windows**](https://github.com/Angelydapeely56/Mystify/releases/latest) · [What's new](RELEASE_NOTES.md) · [Features](#features) · [Extensions](#extensions) · [Make a theme](docs/themes.md) · [Build from source](#build-from-source) · [Support](#support-mystify)
+[**Download for Windows**](https://github.com/Angelydapeely56/Mystify/releases/latest) · [**Donate on Ko-fi**](https://ko-fi.com/livasky) · [What's new](RELEASE_NOTES.md) · [Features](#features) · [Extensions](#extensions) · [Make a theme](docs/themes.md) · [Build from source](#build-from-source)
 
 </div>
 
@@ -21,6 +21,12 @@
 </p>
 
 Mystify puts your music, synced lyrics, queue, Friend Activity, and listening stats in one native window. Pin your library beside an album, unpin it to auto-hide on hover, resize the right panel to fit your workflow, or switch to the mini-player while you work. The interface renders directly on the GPU in Rust — with no Electron, no Chromium, and fast startup.
+
+## Support Mystify
+
+> Mystify is free and open-source. If you enjoy using it and want to support ongoing development, you can leave a voluntary tip on Ko-fi — all features stay free for everyone.
+>
+> [![Support Mystify on Ko-fi](https://img.shields.io/badge/Support%20Mystify%20on-Ko--fi-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/livasky)
 
 ## What's new in 0.6.11
 
@@ -201,14 +207,6 @@ cargo test --locked -p rust-glass -p mystify -p mystify-player -p mystify-audio
 [Suggest a feature](https://github.com/Angelydapeely56/Mystify/issues/new?title=Suggestion%3A%20) · [Report a problem](https://github.com/Angelydapeely56/Mystify/issues) · [Contributor guides](docs/README.md)
 
 Please search existing issues first. For bug reports, include what you did, what you expected, and what happened. **Settings → System → About → Copy debug info** collects build and playback details — review it for any personal information before posting.
-
-## Support Mystify
-
-Mystify is free and open-source. If you enjoy using it and want to support ongoing development, you can leave a voluntary tip on Ko-fi:
-
-[![Support Mystify on Ko-fi](https://img.shields.io/badge/Support%20Mystify%20on-Ko--fi-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/livasky)
-
-Donations are completely optional — all features of Mystify remain free for everyone.
 
 ## Independent project
 
