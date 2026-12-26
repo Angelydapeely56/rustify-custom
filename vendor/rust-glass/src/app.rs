@@ -1015,6 +1015,7 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
             WindowEvent::KeyboardInput { .. } => "key",
             WindowEvent::MouseWheel { .. } => "scroll",
             WindowEvent::CursorMoved { .. } => "move",
+            WindowEvent::Touch(_) => "touch",
             _ => "input",
         };
         match ev {
@@ -1054,14 +1055,12 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
             },
             WindowEvent::Touch(t) => {
                 let p = t.location.to_logical::<f32>(ppp);
-                self.events.push(Event::PointerMoved(vec2(p.x, p.y)));
+                let pos = vec2(p.x, p.y);
                 match t.phase {
-                    winit::event::TouchPhase::Started => self.events.push(Event::PointerDown),
-                    winit::event::TouchPhase::Moved => {}
-                    _ => {
-                        self.events.push(Event::PointerUp);
-                        self.events.push(Event::PointerLeft);
-                    }
+                    winit::event::TouchPhase::Started => self.events.push(Event::TouchStart(t.id, pos)),
+                    winit::event::TouchPhase::Moved => self.events.push(Event::TouchMove(t.id, pos)),
+                    winit::event::TouchPhase::Ended => self.events.push(Event::TouchEnd(t.id, pos)),
+                    winit::event::TouchPhase::Cancelled => self.events.push(Event::TouchCancel(t.id)),
                 }
             }
             WindowEvent::MouseWheel { delta, .. } => {

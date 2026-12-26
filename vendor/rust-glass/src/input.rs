@@ -54,6 +54,14 @@ pub enum Event {
     PointerDown,
     /// The primary button or a touch went up.
     PointerUp,
+    /// A touch finger pressed down (`id`, logical position).
+    TouchStart(u64, Vec2),
+    /// A touch finger moved (`id`, logical position).
+    TouchMove(u64, Vec2),
+    /// A touch finger lifted (`id`, logical position).
+    TouchEnd(u64, Vec2),
+    /// A touch sequence was cancelled by the system (`id`).
+    TouchCancel(u64),
     /// The secondary button went down.
     SecondaryDown,
     /// The middle mouse button went down.
@@ -145,6 +153,21 @@ pub struct Input {
     deferred_up: bool,
     /// A middle press and its release in the same frame: the release waits one frame.
     deferred_middle_up: bool,
+    /// Clears the pointer on the frame after a touch release so the release frame still clicks.
+    deferred_left: bool,
+    /// Active primary touch finger id.
+    touch_id: Option<u64>,
+    touch_started_at: f64,
+    /// A primary touch finger is currently down.
+    pub(crate) touch_active: bool,
+    /// Position where the active touch began.
+    pub(crate) touch_origin: Vec2,
+    /// Movement of the primary touch finger during this frame.
+    pub(crate) touch_delta: Vec2,
+    /// The primary touch finger lifted on this frame.
+    pub(crate) touch_ended: bool,
+    /// The primary touch sequence was cancelled on this frame.
+    pub(crate) touch_cancelled: bool,
 }
 
 impl Input {
@@ -168,9 +191,14 @@ impl Input {
         self.command_scroll = 0.;
         self.keys.clear();
         self.text.clear();
+        self.touch_delta = Vec2::ZERO;
+        self.touch_ended = false;
+        self.touch_cancelled = false;
         if std::mem::take(&mut self.deferred_up) {
             self.released = true;
             self.down = false;
+        } else if std::mem::take(&mut self.deferred_left) && !self.down && !self.middle_down {
+            self.pointer = None;
         }
         if std::mem::take(&mut self.deferred_middle_up) {
             self.middle_released = true;
@@ -179,6 +207,7 @@ impl Input {
         for e in events {
             match e {
                 Event::PointerMoved(p) => {
+                    self.deferred_left = false;
                     if let Some(old) = self.pointer {
                         self.delta += *p - old;
                     }
@@ -190,6 +219,7 @@ impl Input {
                     }
                 }
                 Event::PointerDown => {
+                    self.deferred_left = false;
                     self.pressed = true;
                     self.down = true;
                     let p = self.pointer.unwrap_or(vec2(-1.0, -1.0));
@@ -205,6 +235,68 @@ impl Input {
                         self.released = true;
                         self.down = false;
                     }
+                }
+                Event::TouchStart(id, p) => {
+                    if self.touch_id.is_some() {
+                        continue;
+                    }
+                    self.touch_id = Some(*id);
+                    self.touch_active = true;
+                    self.touch_origin = *p;
+                    self.touch_started_at = time;
+                    self.deferred_left = false;
+                    self.pointer = Some(*p);
+                    self.pressed = true;
+                    self.down = true;
+                    self.double_clicked =
+                        time - self.last_press < 0.35 && (*p - self.press_origin).length() < 18.0;
+                    self.last_press = if self.double_clicked { -10.0 } else { time };
+                    self.press_origin = *p;
+                }
+                Event::TouchMove(id, p) => {
+                    if self.touch_id != Some(*id) {
+                        continue;
+                    }
+                    let old = self.pointer.unwrap_or(*p);
+                    let d = *p - old;
+                    self.delta += d;
+                    self.touch_delta += d;
+                    self.pointer = Some(*p);
+                }
+                Event::TouchEnd(id, p) => {
+                    if self.touch_id != Some(*id) {
+                        continue;
+                    }
+                    let old = self.pointer.unwrap_or(*p);
+                    let d = *p - old;
+                    self.delta += d;
+                    self.touch_delta += d;
+                    self.pointer = Some(*p);
+                    self.touch_id = None;
+                    self.touch_active = false;
+                    self.touch_ended = true;
+                    if self.pressed {
+                        self.deferred_up = true;
+                    } else {
+                        self.released = true;
+                        self.down = false;
+                    }
+                    // Keep `pointer` on the release frame so clicks register, then clear next frame.
+                    self.deferred_left = true;
+                }
+                Event::TouchCancel(id) => {
+                    if self.touch_id != Some(*id) {
+                        continue;
+                    }
+                    self.touch_id = None;
+                    self.touch_active = false;
+                    self.touch_cancelled = true;
+                    self.down = false;
+                    self.pressed = false;
+                    self.released = false;
+                    self.deferred_up = false;
+                    self.deferred_left = false;
+                    self.pointer = None;
                 }
                 Event::SecondaryDown => self.secondary_clicked = true,
                 Event::MiddleDown => {
@@ -238,6 +330,11 @@ impl Input {
                 Event::Modifiers(m) => self.modifiers = *m,
                 Event::Focus(f) => {
                     self.focused = *f;
+                    if !*f {
+                        self.touch_id = None;
+                        self.touch_active = false;
+                        self.deferred_left = false;
+                    }
                     if !*f && self.down {
                         self.down = false;
                         self.released = true;
@@ -257,7 +354,12 @@ impl Input {
 
     /// Another frame is needed to deliver everything.
     pub(crate) fn pending(&self) -> bool {
-        self.deferred_up || self.deferred_middle_up
+        self.deferred_up || self.deferred_middle_up || self.deferred_left
+    }
+
+    /// How long the active primary touch has been held down, in seconds.
+    pub(crate) fn touch_held_for(&self, time: f64) -> Option<f64> {
+        self.touch_active.then(|| (time - self.touch_started_at).max(0.0))
     }
 
     /// Returns `true` if `key` was pressed this frame and no widget took it.
@@ -329,5 +431,47 @@ mod tests {
             assert_eq!(i.double_clicked, want);
             i.begin(&[Event::PointerUp], t + 0.05);
         }
+    }
+
+    #[test]
+    fn touch_tap_keeps_pointer_on_release_frame_then_clears() {
+        let mut i = Input::new();
+        i.begin(&[Event::TouchStart(1, vec2(40.0, 50.0))], 0.0);
+        assert!(i.pressed && i.down && i.touch_active);
+        assert_eq!(i.pointer, Some(vec2(40.0, 50.0)));
+
+        i.begin(&[Event::TouchEnd(1, vec2(40.0, 50.0))], 0.05);
+        assert!(i.released && !i.down && !i.touch_active && i.touch_ended);
+        assert_eq!(i.pointer, Some(vec2(40.0, 50.0)), "pointer must remain on release frame so clicks register");
+        assert!(i.pending());
+
+        i.begin(&[], 0.066);
+        assert!(!i.released && i.pointer.is_none(), "pointer clears on the following frame");
+    }
+
+    #[test]
+    fn quick_same_frame_touch_tap_delivers_release_then_clears_pointer() {
+        let mut i = Input::new();
+        i.begin(&[Event::TouchStart(7, vec2(10.0, 20.0)), Event::TouchEnd(7, vec2(10.0, 20.0))], 0.0);
+        assert!(i.pressed && i.down && !i.released && i.pending());
+        assert_eq!(i.pointer, Some(vec2(10.0, 20.0)));
+
+        i.begin(&[], 0.016);
+        assert!(i.released && !i.down && i.pending());
+        assert_eq!(i.pointer, Some(vec2(10.0, 20.0)));
+
+        i.begin(&[], 0.032);
+        assert!(!i.released && i.pointer.is_none());
+    }
+
+    #[test]
+    fn touch_cancel_aborts_without_release_and_ignores_second_finger() {
+        let mut i = Input::new();
+        i.begin(&[Event::TouchStart(1, vec2(10.0, 10.0)), Event::TouchStart(2, vec2(99.0, 99.0))], 0.0);
+        assert_eq!(i.pointer, Some(vec2(10.0, 10.0)));
+        i.begin(&[Event::TouchMove(2, vec2(120.0, 120.0))], 0.016);
+        assert_eq!(i.pointer, Some(vec2(10.0, 10.0)));
+        i.begin(&[Event::TouchCancel(1)], 0.032);
+        assert!(i.touch_cancelled && !i.down && !i.released && i.pointer.is_none());
     }
 }

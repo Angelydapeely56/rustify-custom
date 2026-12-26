@@ -430,9 +430,23 @@ pub enum LibrarySort {
     Added,
     Name,
     Creator,
+    Custom,
 }
 impl LibrarySort {
-    pub const ALL: [(Self, &'static str); 4] = [(Self::Recents, "Recents"), (Self::Added, "Recently added"), (Self::Name, "Alphabetical"), (Self::Creator, "Creator")];
+    pub const ALL: [(Self, &'static str); 5] = [
+        (Self::Recents, "Recents"),
+        (Self::Added, "Recently added"),
+        (Self::Name, "Alphabetical"),
+        (Self::Creator, "Creator"),
+        (Self::Custom, "Custom order"),
+    ];
+}
+
+/// Optional owner sub-filter shown when the Playlists filter is selected in the library.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PlaylistOwnerFilter {
+    ByYou,
+    BySpotify,
 }
 pub const DEFAULT_ZOOM: u16 = 125;
 pub const MIN_ZOOM: u16 = 50;
@@ -1037,6 +1051,8 @@ pub struct View {
     /// Parts of the settings that are open.
     pub unfolded: HashSet<&'static str>,
     pub pending_play: Option<Route>,
+    pub pending_queue: Option<Route>,
+    pub playlist_owner: Option<PlaylistOwnerFilter>,
     pub restore: Option<Route>,
     pub started: bool,
     pub outputs: Option<Vec<(String, String)>>,

@@ -6,8 +6,10 @@ use crate::StreamDecoder;
 
 /// What a song counts as while nothing is known about it: the usual level of a modern master.
 const UNKNOWN: Loudness = Loudness { lufs: -9., peak: 1. };
-/// From this level on quiet songs may be raised into the limiter, as the listener asked for loud.
-const LOUD: f32 = -12.;
+/// Peak ceiling (~-0.3 dBFS) kept by normalization to prevent bass clipping and inter-sample peaks.
+const CEILING: f32 = 0.966;
+/// ReplayGain reference loudness (89 dB SPL ≈ -18 LUFS) used by Spotify's Ogg header gain field.
+const HEADER_REF_LUFS: f32 = -18.;
 /// Length and number of the pieces a whole file is judged by.
 const PIECE_SECS: f32 = 2.4;
 const PIECES: u64 = 12;
@@ -26,13 +28,13 @@ impl Loudness {
         ((-60. ..=3.).contains(&lufs) && (0.0001..=8.).contains(&peak)).then_some(Self { lufs, peak })
     }
 
-    /// From the page Spotify puts in front of its Ogg files: gain to -14 LUFS in dB, then the peak.
+    /// From the page Spotify puts in front of its Ogg files: ReplayGain offset in dB (ref -18 LUFS), then the peak.
     pub(crate) fn from_header(bytes: &[u8; 8]) -> Option<Self> {
         let [gain, peak] = [0, 4].map(|n| f32::from_le_bytes([bytes[n], bytes[n + 1], bytes[n + 2], bytes[n + 3]]));
         if gain == 0. && (peak == 0. || peak == 1.) {
             return None;
         }
-        Self::new(-14. - gain, peak)
+        Self::new(HEADER_REF_LUFS - gain, peak)
     }
 
     /// Measures a few pieces spread over the file, which takes a moment instead of seconds.
@@ -76,7 +78,9 @@ pub(crate) fn gain(song: Option<Loudness>, target: Option<f32>) -> f32 {
     let Some(target) = target else { return 1. };
     let song = song.unwrap_or(UNKNOWN);
     let gain = 10f32.powf((target - song.lufs).clamp(-24., 12.) / 20.);
-    if target >= LOUD { gain } else { gain.min((0.97 / song.peak).max(1.)) }
+    // Keep peaks below the ceiling across all targets (including Loud) so dynamic or older masters
+    // never clip or pump continuously against the output limiter at 100% volume.
+    gain.min(CEILING / song.peak)
 }
 
 /// Loudness after ITU-R BS.1770.
@@ -195,8 +199,11 @@ mod tests {
         let soft = Loudness::new(-20., 0.25);
         assert!((db(loud, Some(-14.)) + 8.).abs() < 0.01);
         assert!((db(soft, Some(-14.)) - 6.).abs() < 0.01);
-        assert_eq!(gain(Loudness::new(-20., 1.), Some(-14.)), 1., "no room to raise it");
-        assert!(db(Loudness::new(-20., 1.), Some(-11.)) > 8.9, "loud uses the limiter");
+        assert!((db(soft, Some(-11.)) - 9.).abs() < 0.01, "dynamic tracks still get full Loud boost");
+        assert!(gain(Loudness::new(-20., 1.), Some(-14.)) <= CEILING + 1e-5, "no room to raise it");
+        assert!(gain(Loudness::new(-20., 1.), Some(-11.)) <= CEILING + 1e-5, "Loud respects peak ceiling");
+        let hot = Loudness::new(-12.27, 1.056);
+        assert!(gain(hot, Some(-11.)) * 1.056 <= CEILING + 1e-4, "Loud prevents clipping on peaks > 1.0");
         assert_eq!(gain(loud, None), 1.);
         assert!(gain(None, Some(-14.)) < 1.);
     }
@@ -209,7 +216,7 @@ mod tests {
             b[4..].copy_from_slice(&peak.to_le_bytes());
             Loudness::from_header(&b)
         };
-        assert_eq!(header(-6.5, 1.1), Loudness::new(-7.5, 1.1));
+        assert_eq!(header(-8.95, 1.069), Loudness::new(-9.05, 1.069));
         assert_eq!(header(0., 0.), None);
         assert_eq!(header(f32::NAN, 1.), None);
         assert_eq!(header(4e9, 1.), None);

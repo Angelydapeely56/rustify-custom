@@ -244,6 +244,7 @@ impl Entry {
 enum Do {
     Open(Route),
     Play(Route),
+    QueueCollection(Route),
     Change(Change),
     Copy(String),
     CopyText {

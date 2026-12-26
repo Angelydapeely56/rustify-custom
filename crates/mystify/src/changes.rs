@@ -207,6 +207,17 @@ impl Change {
                             match pos {
                                 Root::Top if root => items.insert(0, x),
                                 Root::Bottom if root => items.push(x),
+                                Root::BeforeUri(target) if root && !target.starts_with("spotify:end-group:") => {
+                                    let dest = items.iter().position(|it| it.uri == *target).unwrap_or(items.len());
+                                    items.insert(dest, x);
+                                }
+                                Root::AfterUri(target) if root => {
+                                    let dest = items
+                                        .iter()
+                                        .position(|it| it.uri == *target)
+                                        .map_or(items.len(), |j| j + 1);
+                                    items.insert(dest, x);
+                                }
                                 _ => (),
                             }
                         }

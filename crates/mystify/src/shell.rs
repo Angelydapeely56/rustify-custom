@@ -136,6 +136,17 @@ impl Desk {
     pub fn on_playlist(&self) -> bool {
         matches!(self.pages.get(&self.route).map(AsRef::as_ref), Some(Page::List(_)))
     }
+    /// Open Ctrl+F playlist/settings search and focus its field.
+    pub fn open_playlist_find(&mut self, ctx: &mut Context) {
+        self.v.search_history_open = false;
+        self.v.expanded = false;
+        if self.v.fullscreen {
+            self.v.fullscreen = false;
+        }
+        self.v.playlist_find_open = true;
+        self.v.playlist_find_focus = true;
+        ctx.request_repaint();
+    }
     /// Close Ctrl+F and discard the page-specific matches.
     pub fn close_playlist_find(&mut self, ctx: &mut Context) {
         self.v.settings_find = Default::default();
@@ -212,13 +223,7 @@ impl Desk {
         }
         if command(ctx, Key::Char('f')) {
             if self.can_find() {
-                self.v.search_history_open = false;
-                self.v.expanded = false;
-                if self.v.fullscreen {
-                    self.v.fullscreen = false
-                }
-                self.v.playlist_find_open = true;
-                self.v.playlist_find_focus = true;
+                self.open_playlist_find(ctx);
             } else {
                 self.v.focus_search = true;
                 self.v.expanded = false;
@@ -657,7 +662,8 @@ impl Desk {
         let force_open = self.v.library_search
             || self.v.library_typing
             || ctx.popup_open(Self::sort_id())
-            || ctx.dragged::<library::DraggedSongs>().is_some();
+            || ctx.dragged::<library::DraggedSongs>().is_some()
+            || ctx.dragged::<library::DraggedLibraryItem>().is_some();
         let hold_if_open = self.v.menu.is_some() || ctx.input.down;
         let (next_open, next_leave, wake_in) = step_hover_sidebar(
             self.v.sidebar_hover_open,

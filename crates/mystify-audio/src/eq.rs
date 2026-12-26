@@ -338,6 +338,131 @@ pub fn perceptual_volume(volume: f32) -> f32 {
     10f32.powf((v - 1.) * VOLUME_RANGE_DB / 20.) * (v * 10.).min(1.)
 }
 
+/// Soft-knee onset (~-1.1 dBFS) where the limiter begins gentle gain reduction before full scale.
+const LIMITER_KNEE: f32 = 0.88;
+/// Target output ceiling (~-0.3 dBFS) leaving inter-sample headroom for WASAPI/DAC resamplers.
+const LIMITER_CEILING: f32 = 0.966;
+/// Smooth attack time (1.5 ms) so transients and bass crests ramp smoothly instead of hard-clipping.
+const LIMITER_ATTACK_SECS: f32 = 0.0015;
+/// Musical release time (180 ms) preventing gain pumping across low-frequency bass cycles.
+const LIMITER_RELEASE_SECS: f32 = 0.180;
+/// Zero-latency intra-buffer look-ahead window (5 ms) used when processing full audio callbacks.
+const LIMITER_LOOKAHEAD_SECS: f32 = 0.005;
+
+/// Channel-linked, zero-latency soft-knee peak limiter with smooth attack/release and
+/// optional zero-latency intra-buffer look-ahead.
+///
+/// Signals below [`LIMITER_KNEE`] pass through bit-transparently (`gain == 1.0`, zero phase shift).
+struct SoftLimiter {
+    gain: f32,
+    attack: f32,
+    release: f32,
+    lookahead_frames: usize,
+}
+
+impl SoftLimiter {
+    fn new(fs: f32) -> Self {
+        let fs = fs.max(1000.);
+        Self {
+            gain: 1.,
+            attack: 1. - (-1. / (LIMITER_ATTACK_SECS * fs)).exp(),
+            release: 1. - (-1. / (LIMITER_RELEASE_SECS * fs)).exp(),
+            lookahead_frames: ((fs * LIMITER_LOOKAHEAD_SECS).round() as usize).clamp(1, 512),
+        }
+    }
+
+    /// Desired gain for a detected channel-linked peak `p`, using a smooth C¹ soft knee from
+    /// `LIMITER_KNEE` up to `LIMITER_CEILING`.
+    #[inline]
+    fn target_gain(p: f32) -> f32 {
+        if p <= LIMITER_KNEE {
+            return 1.;
+        }
+        // Smooth quadratic transition from unity at KNEE to exact CEILING/p above 2*CEILING - KNEE.
+        let knee_end = 2. * LIMITER_CEILING - LIMITER_KNEE;
+        if p < knee_end {
+            let t = (p - LIMITER_KNEE) / (knee_end - LIMITER_KNEE);
+            let out = LIMITER_KNEE + (LIMITER_CEILING - LIMITER_KNEE) * (2. * t - t * t);
+            (out / p).min(1.)
+        } else {
+            (LIMITER_CEILING / p).min(1.)
+        }
+    }
+
+    /// Smooth C² saturation guard only above `LIMITER_CEILING` so sudden first-sample spikes
+    /// never flat-top clip at ±1.0 while the envelope completes its 1.5 ms attack.
+    #[inline]
+    fn soft_ceiling(x: f32) -> f32 {
+        let a = x.abs();
+        if a <= LIMITER_CEILING {
+            return x;
+        }
+        let room = 1. - LIMITER_CEILING;
+        let shaped = LIMITER_CEILING + room * ((a - LIMITER_CEILING) / room).tanh();
+        shaped.copysign(x).clamp(-1., 1.)
+    }
+
+    #[inline]
+    fn step_gain(&mut self, detected_peak: f32) -> f32 {
+        let desired = Self::target_gain(detected_peak);
+        if desired < self.gain {
+            self.gain += (desired - self.gain) * self.attack;
+        } else {
+            self.gain += (desired - self.gain) * self.release;
+            if self.gain > 0.9995 && desired >= 1. {
+                self.gain = 1.;
+            }
+        }
+        self.gain
+    }
+
+    #[inline]
+    fn apply_frame(&mut self, frame: &mut [f32], lookahead_peak: f32) {
+        let mut peak = lookahead_peak;
+        for &s in frame.iter() {
+            peak = peak.max(s.abs());
+        }
+        if self.gain >= 1. && peak <= LIMITER_KNEE {
+            return;
+        }
+        let g = self.step_gain(peak);
+        for s in frame.iter_mut() {
+            *s = Self::soft_ceiling(*s * g);
+        }
+    }
+
+    /// Zero-latency look-ahead limiting over a full audio callback buffer: each frame sees
+    /// peaks up to 5 ms ahead inside the buffer so gain ramps smoothly before transients hit.
+    fn process_buffer(&mut self, buf: &mut [f32], channels: usize) {
+        if channels == 0 || buf.is_empty() {
+            return;
+        }
+        let frames = buf.len() / channels;
+        let mut any_hot = self.gain < 1.;
+        if !any_hot {
+            for &s in buf.iter() {
+                if s.abs() > LIMITER_KNEE {
+                    any_hot = true;
+                    break;
+                }
+            }
+            if !any_hot {
+                return;
+            }
+        }
+        let win = self.lookahead_frames;
+        for i in 0..frames {
+            let end = (i + win).min(frames);
+            let mut ahead = 0f32;
+            for &s in &buf[i * channels..end * channels] {
+                ahead = ahead.max(s.abs());
+            }
+            let frame = &mut buf[i * channels..(i + 1) * channels];
+            self.apply_frame(frame, ahead);
+        }
+    }
+}
+
 pub(crate) struct EqRuntime {
     shared: Arc<EqShared>,
     version: u64,
@@ -362,8 +487,7 @@ pub(crate) struct EqRuntime {
     fx_coeffs: [Biquad; 4],
     fx_channels: Vec<EffectChannel>,
     lofi_period: u32,
-    limit: f32,
-    release: f32,
+    limiter: SoftLimiter,
     capture: bool,
 }
 fn make_fx_channels(fs: f32, channels: usize) -> Vec<EffectChannel> {
@@ -436,8 +560,7 @@ impl EqRuntime {
             fx_coeffs: [Biquad::default(); 4],
             fx_channels: make_fx_channels(fs, channels),
             lofi_period: ((fs / 11025.).round() as u32).max(1),
-            limit: 1.,
-            release: 1. - (-1. / (0.100 * fs)).exp(),
+            limiter: SoftLimiter::new(fs),
             capture: false,
         };
         rt.update();
@@ -649,10 +772,9 @@ impl EqRuntime {
         }
         y as f32 * self.preamp
     }
-    /// Zero-latency, channel-linked sample peak limiter after volume and fade.
+    /// Applies EQ, effects, spectrum capture, and volume to one frame (zero latency).
     #[inline]
-    pub(crate) fn frame(&mut self, frame: &mut [f32], volume: f32) {
-        let mut peak = 0f32;
+    pub(crate) fn process_frame(&mut self, frame: &mut [f32], volume: f32) {
         for (c, x) in frame.iter_mut().enumerate() {
             *x = self.process(c, *x);
         }
@@ -661,30 +783,20 @@ impl EqRuntime {
         }
         for x in frame.iter_mut() {
             *x *= volume;
-            peak = peak.max(x.abs());
         }
-        if self.enabled
-            || self.count != 0
-            || self.preamp != 1.
-            || self.effect_mix > 0.001
-            || self.active_effect != EqEffect::None
-            || self.wanted_effect != self.active_effect
-            || self.limit < 1.
-            || peak > 1.
-        {
-            self.limit += (1. - self.limit) * self.release;
-            if self.limit > 0.9998 {
-                self.limit = 1.;
-            }
-            if peak * self.limit > 1. {
-                self.limit = 1. / peak;
-            }
-            if self.limit < 1. {
-                for s in frame.iter_mut() {
-                    *s = (*s * self.limit).clamp(-1., 1.);
-                }
-            }
-        }
+    }
+
+    /// Zero-latency intra-buffer look-ahead soft-knee limiter run after splice smoothing.
+    pub(crate) fn limit_buffer(&mut self, buf: &mut [f32], channels: usize) {
+        self.limiter.process_buffer(buf, channels);
+    }
+
+    /// Processes EQ, volume, and channel-linked soft-knee limiting on a single frame.
+    #[cfg(test)]
+    #[inline]
+    pub(crate) fn frame(&mut self, frame: &mut [f32], volume: f32) {
+        self.process_frame(frame, volume);
+        self.limiter.apply_frame(frame, 0.);
     }
 }
 
@@ -716,24 +828,63 @@ mod tests {
         let eq = Arc::new(EqShared::new());
         eq.configure(EqConfig::basic(true, [0.; 6]));
         let mut rt = EqRuntime::new(eq, 48000., 2);
-        let mut peak = [2., -0.8];
-        rt.frame(&mut peak, 1.);
-        assert_eq!(peak, [1., -0.4]);
-        let mut next = [0.5, 0.5];
-        rt.frame(&mut next, 1.);
-        assert!((0.25..0.26).contains(&next[0]));
-        for _ in 0..48000 {
+        // Feed a brief loud stereo burst so the smooth attack settles to steady gain reduction.
+        let mut out = [0.; 2];
+        for _ in 0..480 {
+            out = [2., -0.8];
+            rt.frame(&mut out, 1.);
+            assert!(out[0].abs() <= 1.0 && out[1].abs() <= 1.0);
+        }
+        // Channels remain linked (same gain applied to both) and settled near LIMITER_CEILING.
+        assert!((out[0] - LIMITER_CEILING).abs() < 0.01, "{out:?}");
+        assert!((out[1] / out[0] + 0.4).abs() < 0.01, "{out:?}");
+        // After sufficient silence, the limiter recovers fully to bit-transparent unity gain.
+        for _ in 0..96000 {
             rt.frame(&mut [0., 0.], 1.);
         }
-        rt.frame(&mut peak, 0.5);
-        assert_eq!(peak, [0.5, -0.2]);
+        let mut quiet = [0.5, -0.2];
+        rt.frame(&mut quiet, 1.);
+        assert_eq!(quiet, [0.5, -0.2]);
+    }
+
+    #[test]
+    fn lookahead_limiter_prevents_bass_clipping_smoothly() {
+        let eq = Arc::new(EqShared::new());
+        let mut rt = EqRuntime::new(eq, 48000., 2);
+        let mut max_out = 0f32;
+        let mut prev = 0f32;
+        let mut max_step = 0f32;
+        // 60 Hz hot bass sine pushed +2 dB above full scale (amp 1.25), processed in 512-frame callbacks.
+        let mut buf = vec![0f32; 512 * 2];
+        for block in 0..96 {
+            for i in 0..512 {
+                let n = block * 512 + i;
+                let s = 1.25 * (std::f32::consts::TAU * 60. * n as f32 / 48000.).sin();
+                buf[i * 2] = s;
+                buf[i * 2 + 1] = s;
+            }
+            rt.limit_buffer(&mut buf, 2);
+            for i in 0..512 {
+                let l = buf[i * 2];
+                let r = buf[i * 2 + 1];
+                assert_eq!(l, r);
+                max_out = max_out.max(l.abs());
+                if block > 1 {
+                    max_step = max_step.max((l - prev).abs());
+                }
+                prev = l;
+            }
+        }
+        assert!(max_out <= 0.99, "max_out {max_out} exceeded safe headroom");
+        assert!(max_out > LIMITER_CEILING * 0.90, "limiter over-attenuated bass: {max_out}");
+        assert!(max_step < 0.02, "unexpected discontinuity / clipping step: {max_step}");
     }
 
     #[test]
     fn live_changes_keep_stereo_aligned_and_bypass_recovers() {
         let eq = Arc::new(EqShared::new());
         let mut rt = EqRuntime::new(eq.clone(), 44100., 2);
-        for n in 0..80000 {
+        for n in 0..100000 {
             if n % 2048 == 0 && n < 30000 {
                 let gain = if n % 4096 == 0 { 6. } else { -6. };
                 eq.configure(EqConfig {
@@ -754,7 +905,7 @@ mod tests {
             rt.frame(&mut frame, 1.);
             assert_eq!(frame[0], frame[1]);
             assert!(frame[0].abs() <= 1.);
-            if n > 79000 {
+            if n > 99000 {
                 assert_eq!(s, frame[0]);
             }
         }

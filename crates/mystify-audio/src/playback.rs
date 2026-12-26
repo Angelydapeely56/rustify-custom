@@ -988,7 +988,7 @@ impl Player {
                     output[i * out_ch + c] = s0 + (s1 - s0) * frac;
                 }
                 let out = &mut output[i * out_ch..(i + 1) * out_ch];
-                fx.frame(out, crate::eq::perceptual_volume(level) * fade);
+                fx.process_frame(out, crate::eq::perceptual_volume(level) * fade);
                 splice.frame(out);
                 frame += 1;
             }
@@ -996,6 +996,7 @@ impl Player {
                 splice.cut();
                 splice.silence(&mut output[played * out_ch..]);
             }
+            fx.limit_buffer(output, out_ch);
             next = frame;
             pos.store(frame, Ordering::Relaxed);
             gain_state.store(fade.to_bits(), Ordering::Relaxed);
@@ -1152,7 +1153,7 @@ impl Player {
                     (fade - fade_step).max(target)
                 };
                 level += (volume - level).clamp(-fade_step, fade_step);
-                fx.frame(frame, crate::eq::perceptual_volume(level) * fade);
+                fx.process_frame(frame, crate::eq::perceptual_volume(level) * fade);
                 if std::mem::take(&mut join) {
                     splice.join(frame);
                 }
@@ -1163,6 +1164,7 @@ impl Player {
                 fade = 0.;
                 splice.silence(&mut output[count..]);
             }
+            fx.limit_buffer(output, out_ch);
             sh.gain.store(fade.to_bits(), Ordering::Relaxed);
         })?;
         thread::spawn(move || run_stream_producer(reader, song, out_rate, out_channels));

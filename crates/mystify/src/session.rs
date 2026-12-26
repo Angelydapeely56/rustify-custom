@@ -1618,7 +1618,68 @@ impl Desk {
         } else {
             self.ensure(&r)
         }
-        self.resolve(ctx)
+        self.resolve(ctx);
+        self.resolve_queue(ctx)
+    }
+
+    /// Queues one or more playable, non-blocked tracks in order with a single toast summary.
+    pub fn queue_tracks_batch(&mut self, ctx: &mut Context, tracks: &[Track]) {
+        let mut added = 0usize;
+        for t in tracks {
+            if t.is_playable() && !self.track_blocked(t) {
+                self.queue_track_active(t, false);
+                added += 1;
+            }
+        }
+        if added == 0 {
+            ctx.toast(Some(Icon::Info), tr("No playable songs to queue."));
+        } else if added == 1 {
+            ctx.toast(Some(Icon::Queue), tr("Added to queue"));
+        } else {
+            ctx.toast(
+                Some(Icon::Queue),
+                &tf("Added {count} songs to queue", &[("count", &added.to_string())]),
+            );
+        }
+    }
+
+    /// Queues every playable song of a playlist or album, fetching the page first if needed.
+    pub fn queue_route(&mut self, ctx: &mut Context, r: Route) {
+        self.v.pending_queue = Some(r.clone());
+        if self.errors.contains_key(&r) {
+            self.reload(r.clone());
+        } else {
+            self.ensure(&r);
+        }
+        let had = self.v.pending_queue.is_some();
+        self.resolve_queue(ctx);
+        if had && self.v.pending_queue.is_some() {
+            ctx.toast(Some(Icon::Queue), tr("Adding to queue…"));
+        }
+    }
+
+    fn resolve_queue(&mut self, ctx: &mut Context) {
+        let Some(r) = self.v.pending_queue.clone() else {
+            return;
+        };
+        if self.loading.contains_key(&r) {
+            let ready = self.pages.get(&r).and_then(|p| p.playback()).is_some_and(|(.., ts)| !ts.is_empty());
+            if !ready {
+                return;
+            }
+        }
+        self.v.pending_queue = None;
+        let tracks = match self.pages.get(&r).cloned().as_deref() {
+            Some(Page::List(l)) => self.playlist_tracks_ordered(l),
+            Some(Page::Episode(e)) => vec![e.as_track()],
+            Some(other) => other.playback().map(|(.., ts)| ts.to_vec()).unwrap_or_default(),
+            None => Vec::new(),
+        };
+        if !tracks.is_empty() {
+            self.queue_tracks_batch(ctx, &tracks);
+        } else if self.errors.contains_key(&r) {
+            ctx.toast(Some(Icon::Warning), tr("Couldn’t load tracks to queue."));
+        }
     }
     pub fn toggle(&mut self) {
         if let Some(id) = self.remote_target().map(str::to_owned) {
@@ -1767,6 +1828,7 @@ impl Desk {
         self.art.trim(ctx);
         self.sync_canvas(ctx);
         self.resolve(ctx);
+        self.resolve_queue(ctx);
         self.report_playback_error(ctx);
         if self.local.finished_serial != self.v.finished {
             self.v.finished = self.local.finished_serial;

@@ -906,7 +906,16 @@ impl Desk {
             };
             ui.opacity = opacity;
             tool.drag(ui.ctx, id);
-            if ui.ctx.dragged::<BarTool>().is_some() {
+            if tool == BarTool::Queue && ui.ctx.dragged::<library::DraggedSongs>().is_some() {
+                let over = ui.ctx.drag_over::<library::DraggedSongs>(b);
+                ui.painter().fill(b, 10., accent_color().fade(if over { 0.42 } else { 0.16 }));
+                if over {
+                    ui.painter().stroke(b, 10., 1.5, accent_color().fade(0.9));
+                }
+                if let Some(dragged) = ui.ctx.take_drop::<library::DraggedSongs>(b) {
+                    self.queue_tracks_batch(ui.ctx, &dragged.tracks);
+                }
+            } else if ui.ctx.dragged::<BarTool>().is_some() {
                 let over = ui.ctx.drag_over::<BarTool>(b);
                 ui.painter().fill(b, 10., accent_color().fade(if over { 0.5 } else { 0.16 }));
                 if let Some(new) = ui.ctx.take_drop::<BarTool>(b) {
@@ -1264,12 +1273,29 @@ impl Desk {
     }
     /// What comes next. The current track stays out, the player already shows it.
     pub fn queue(&mut self, ui: &mut Ui) {
+        let drop_area = ui.available().intersect(ui.clip);
+        let dragging_songs = ui.ctx.dragged::<library::DraggedSongs>().is_some();
+        let drop_over = dragging_songs
+            && drop_area.width() > 0.
+            && drop_area.height() > 0.
+            && ui.ctx.drag_over::<library::DraggedSongs>(drop_area);
+        if drop_over {
+            ui.painter().fill(drop_area, 12., accent_color().fade(0.16));
+            ui.painter().stroke(drop_area.shrink(1.), 12., 1.5, accent_color().fade(0.85));
+        } else if dragging_songs {
+            ui.painter().stroke(drop_area.shrink(1.), 12., 1., accent_color().fade(0.38));
+        }
+        if dragging_songs {
+            if let Some(dragged) = ui.ctx.take_drop::<library::DraggedSongs>(drop_area) {
+                self.queue_tracks_batch(ui.ctx, &dragged.tracks);
+            }
+        }
         ScrollArea::new().id("next").fade(6., 28.).show(ui, |ui| {
             ui.spacing = 2.;
             self.queue_tools(ui);
             if self.audio.upcoming.is_empty() {
                 ui.space(12.);
-                settings::setting_hint(ui, tr("Right-click a song to add it to your queue."));
+                settings::setting_hint(ui, tr("Right-click or drag a song here to add it to your queue."));
             } else {
                 self.queue_groups(ui)
             }

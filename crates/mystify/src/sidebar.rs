@@ -185,6 +185,23 @@ impl Desk {
         self.side_views(ui, body, [old, Some((tab, shown))], |d, ui, n| if n == 0 { d.up_next(ui) } else { d.played_view(ui) })
     }
     fn up_next(&mut self, ui: &mut Ui) {
+        let drop_area = ui.available().intersect(ui.clip);
+        let dragging_songs = ui.ctx.dragged::<library::DraggedSongs>().is_some();
+        let drop_over = dragging_songs
+            && drop_area.width() > 0.
+            && drop_area.height() > 0.
+            && ui.ctx.drag_over::<library::DraggedSongs>(drop_area);
+        if drop_over {
+            ui.painter().fill(drop_area, 8., accent_color().fade(0.16));
+            ui.painter().stroke(drop_area.shrink(1.), 8., 1.5, accent_color().fade(0.85));
+        } else if dragging_songs {
+            ui.painter().stroke(drop_area.shrink(1.), 8., 1., accent_color().fade(0.38));
+        }
+        if dragging_songs {
+            if let Some(dragged) = ui.ctx.take_drop::<library::DraggedSongs>(drop_area) {
+                self.queue_tracks_batch(ui.ctx, &dragged.tracks);
+            }
+        }
         let w = ui.available_width() - 2. * ROW_PAD;
         ScrollArea::new().id("next").content_width(w).fade(4., 12.).show(ui, |ui| {
             ui.spacing = 0.;
@@ -204,7 +221,7 @@ impl Desk {
             if self.audio.upcoming.is_empty() {
                 side_title(ui, tr("Nothing up next"), 52.);
                 let a = row(ui, 20.);
-                text(ui, sub(a, ROW_PAD, 0., a.width() - 2. * ROW_PAD, 20.), tr("Right-click a song to queue it"), SMALL, Weight::Regular, MUTED)
+                text(ui, sub(a, ROW_PAD, 0., a.width() - 2. * ROW_PAD, 20.), tr("Right-click or drag a song here to queue it"), SMALL, Weight::Regular, MUTED)
             }
             self.queue_groups(ui);
             ui.space(12.)
