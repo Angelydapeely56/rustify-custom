@@ -233,7 +233,7 @@ pub fn apply_playlist_covers(page: &mut Page, covers: &HashMap<String, String>) 
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum BarTool {
-    Lyrics, Queue, Details, Devices, Output, Mini, Full, Song, Canvas, Shuffle, Repeat, Like,
+    Lyrics, Queue, Details, Devices, Output, Friends, Mini, Full, Song, Canvas, Shuffle, Repeat, Like,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -264,6 +264,7 @@ pub enum Pane {
     Connect,
     AudioOutput,
     Details,
+    Friends,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub enum Transition {

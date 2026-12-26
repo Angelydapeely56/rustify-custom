@@ -13,6 +13,7 @@ impl BarTool {
             Details => (Icon::TrackDetails, "Song details", Some(Pane::Details)),
             Devices => (Icon::Connect, "Devices", Some(Pane::Connect)),
             Output => (Icon::Volume, "Audio output", Some(Pane::AudioOutput)),
+            Friends => (Icon::User, "Listening activity", Some(Pane::Friends)),
             Mini => (Icon::ArrowsIn, "Mini player", None),
             Full => (Icon::ArrowsOut, "Full screen", None),
             Song => (Icon::Music, "Song options", None),
@@ -948,6 +949,7 @@ impl Desk {
         match self.v.pane {
             Pane::Connect => self.connect.refresh(),
             Pane::AudioOutput if self.v.outputs.is_none() => self.jobs.outputs(),
+            Pane::Friends => self.refresh_friends(false),
             _ => (),
         }
     }
@@ -999,7 +1001,7 @@ impl Desk {
                 center(ui, hint, tr("Drag onto a player button"), 12., Weight::Medium, MUTED);
             }
             use BarTool::*;
-            for tool in [Shuffle, Repeat, Like, Song, Lyrics, Queue, Details, Devices, Output, Canvas, Mini, Full] {
+            for tool in [Shuffle, Repeat, Like, Song, Lyrics, Queue, Details, Friends, Devices, Output, Canvas, Mini, Full] {
                 if width >= COMPACT_BAR && matches!(tool, Shuffle | Repeat | Like) {
                     continue;
                 }
@@ -1080,7 +1082,12 @@ impl Desk {
                 self.v.pane = tabs[n]
             }
         } else {
-            text(ui, sub(a, 4., 0., w, 36.), if pane == Pane::Connect { tr("Devices") } else { tr("Audio output") }, 17., Weight::Bold, WHITE)
+            let title = match pane {
+                Pane::Connect => tr("Devices"),
+                Pane::Friends => tr("Listening activity"),
+                _ => tr("Audio output"),
+            };
+            text(ui, sub(a, 4., 0., w, 36.), title, 17., Weight::Bold, WHITE)
         }
         if icon(ui, "close", sub(a, a.width() - 34., 1., 34., 34.), Icon::Close, tr("Close panel"), false) {
             self.v.pane = Pane::None
@@ -1090,6 +1097,7 @@ impl Desk {
             Pane::Details => self.details(ui),
             Pane::Connect => self.connect_pane(ui),
             Pane::AudioOutput => self.devices(ui),
+            Pane::Friends => self.friends_pane(ui),
             _ => match self.audio.now_playing.clone() {
                 Some(t) => self.verse(ui, ui.available(), &t, self.audio.position_ms, false),
                 None => {

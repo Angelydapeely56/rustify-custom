@@ -17,6 +17,7 @@ mod display;
 mod dj;
 mod equalizer;
 mod extensions;
+mod friends_panel;
 mod home;
 mod hotkeys;
 mod i18n;
@@ -1042,6 +1043,10 @@ struct Desk {
     setup_child: Option<std::process::Child>,
     dj: dj::PanelState,
     dj_access: Option<bool>,
+    friends: Vec<mystify_core::friends::FriendActivity>,
+    friends_loading: bool,
+    friends_error: Option<String>,
+    friends_loaded_at: Option<Instant>,
     connect: connect::Receiver,
     history_log: connect::History,
     media: Option<media::Media>,
