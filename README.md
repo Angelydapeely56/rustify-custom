@@ -8,10 +8,11 @@
 
 [![Latest release](https://img.shields.io/github/v/release/Angelydapeely56/Mystify?style=flat-square&color=b69aff&label=release)](https://github.com/Angelydapeely56/Mystify/releases/latest)
 [![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%2F%2011-3787e5?style=flat-square)](#install)
+[![Android 8 and later](https://img.shields.io/badge/Android-8%2B%20%28build%20it%20yourself%29-3ddc84?style=flat-square)](#android)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-dea584?style=flat-square)](#build-from-source)
 [![MIT license](https://img.shields.io/badge/license-MIT-48c6a9?style=flat-square)](LICENSE)
 
-[**Download for Windows**](https://github.com/Angelydapeely56/Mystify/releases/latest) · [What's new](RELEASE_NOTES.md) · [Features](#features) · [Extensions](#extensions) · [Make a theme](docs/themes.md) · [Build from source](#build-from-source)
+[**Download for Windows**](https://github.com/Angelydapeely56/Mystify/releases/latest) · [What's new](RELEASE_NOTES.md) · [Features](#features) · [Android](#android) · [Extensions](#extensions) · [Make a theme](docs/themes.md) · [Build from source](#build-from-source)
 
 </div>
 
@@ -130,6 +131,31 @@ Press **Ctrl+H** to browse your **Timeline** or open **Listening stats** — vie
   <img src="docs/images/sections.webp" alt="Customizing Home page sections">
 </p>
 
+## Android
+
+<p align="center">
+  <img src="docs/images/android.webp" alt="Home, a playlist, the player and lyrics in the Android app">
+</p>
+
+The Android app brings the Liquid Glass look to your phone. You browse and control everything in Mystify, and the Spotify app plays the songs in the background.
+
+- **Your music:** Home, search, your library with folders, playlists, albums, and artists. Like songs, add them to playlists, and queue them.
+- **The player:** synced lyrics, the queue, shuffle, repeat, and a device picker with volume.
+- **Your own files:** music on the phone plays in Mystify itself, without Spotify.
+
+**What you need**
+
+- Android 8 or later. The full glass effect needs Android 13; Android 12 shows blur only, and older versions show plain panels.
+- The Spotify app, installed and signed in once. Choosing a specific song needs Spotify Premium.
+
+**Good to know**
+
+- The app is new and has not been tried with many phones. Some phones stop apps from starting in the background. Mystify then asks you to open Spotify once.
+- Spotify shows its own playback notification.
+- Podcasts, song downloads, themes, and extensions are only in the Windows app.
+
+There is no download yet. [Build the Android app](docs/app.md#build-the-android-app) yourself.
+
 ## Extensions
 
 Open the **Extensions** tab to browse installed extensions in **Grid** or **List** view, inspect their full descriptions and permissions, reload them, or drop a `.js` file straight onto the Mystify window. Always review an extension's requested permissions before enabling it.
@@ -156,9 +182,7 @@ Run the test suite from the repository root:
 cargo test --locked -p rust-glass -p mystify -p mystify-player -p mystify-audio
 ```
 
-### Android
-
-The Android app has the same look. You only use Mystify; the Spotify app has to be installed and signed in, and Mystify starts it in the background to play the songs. Choosing a certain song needs Spotify Premium. Music files on the phone play in Mystify itself. It runs on Android 8 and later, and there is no download yet. [How to build it](docs/app.md#build-the-android-app)
+For the Android app, see [Build the Android app](docs/app.md#build-the-android-app).
 
 ---
 
