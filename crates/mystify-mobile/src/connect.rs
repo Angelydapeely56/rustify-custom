@@ -343,14 +343,18 @@ impl Connect {
         self.command(target, play.command()).await
     }
 
-    pub async fn transfer(&self, to: &str) -> Result<()> {
+    /// Moves playback to `to`. It goes on as before unless `play` says to start or to stop.
+    pub async fn transfer(&self, to: &str, play: Option<bool>) -> Result<()> {
         let client = self.client()?;
         let state = self.state();
         if state.active_id == to {
-            return Ok(());
+            return match play {
+                Some(on) => self.command(to, json!({"endpoint": if on { "resume" } else { "pause" }})).await,
+                None => Ok(()),
+            };
         }
         let from = if state.active_id.is_empty() { client.id.as_str() } else { &state.active_id };
-        client.transfer(from, to, !state.player.is_some_and(|p| p.playing)).await
+        client.transfer(from, to, !play.unwrap_or(state.player.is_some_and(|p| p.playing))).await
     }
 
     pub async fn volume(&self, target: &str, volume: f32) -> Result<()> {

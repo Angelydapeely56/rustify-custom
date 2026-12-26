@@ -1,0 +1,771 @@
+{
+  "album": {
+    "album_type": "",
+    "art": {
+      "sources": [
+        {
+          "height": 64,
+          "url": "https://i.scdn.co/image/a",
+          "width": 64
+        }
+      ]
+    },
+    "artist_names": "Nova Vale",
+    "artists": [
+      {
+        "name": "Nova Vale",
+        "uri": "spotify:artist:a"
+      }
+    ],
+    "color": 1,
+    "copyright": "",
+    "label": "",
+    "title": "Tides",
+    "total_ms": 200000,
+    "tracks": [
+      {
+        "added_at": "",
+        "album": {
+          "name": "Tides",
+          "uri": "spotify:album:b"
+        },
+        "art": {
+          "sources": [
+            {
+              "height": 64,
+              "url": "https://i.scdn.co/image/a",
+              "width": 64
+            }
+          ]
+        },
+        "artist_names": "Nova Vale",
+        "artists": [
+          {
+            "name": "Nova Vale",
+            "uri": "spotify:artist:a"
+          }
+        ],
+        "color": 3162192,
+        "disc_number": 0,
+        "duration_ms": 200000,
+        "explicit": true,
+        "playable": true,
+        "playcount": null,
+        "title": "Low Sun",
+        "track_number": 0,
+        "uri": "spotify:track:a"
+      }
+    ],
+    "uri": "spotify:album:b",
+    "year": "2024"
+  },
+  "artist": {
+    "albums": [
+      {
+        "art": {
+          "sources": [
+            {
+              "height": 64,
+              "url": "https://i.scdn.co/image/a",
+              "width": 64
+            }
+          ]
+        },
+        "color": 3162192,
+        "kind": "Album",
+        "round": true,
+        "subtitle": "Nova Vale",
+        "title": "Tides",
+        "track": {
+          "added_at": "",
+          "album": {
+            "name": "Tides",
+            "uri": "spotify:album:b"
+          },
+          "art": {
+            "sources": [
+              {
+                "height": 64,
+                "url": "https://i.scdn.co/image/a",
+                "width": 64
+              }
+            ]
+          },
+          "artist_names": "Nova Vale",
+          "artists": [
+            {
+              "name": "Nova Vale",
+              "uri": "spotify:artist:a"
+            }
+          ],
+          "color": 3162192,
+          "disc_number": 0,
+          "duration_ms": 200000,
+          "explicit": true,
+          "playable": true,
+          "playcount": null,
+          "title": "Low Sun",
+          "track_number": 0,
+          "uri": "spotify:track:a"
+        },
+        "uri": "spotify:album:b"
+      }
+    ],
+    "art": {
+      "sources": [
+        {
+          "height": 64,
+          "url": "https://i.scdn.co/image/a",
+          "width": 64
+        }
+      ]
+    },
+    "bio": "",
+    "bio_html": "",
+    "bio_type": "",
+    "color": 1,
+    "early_year": null,
+    "editorial_playlists": [],
+    "external_links": [],
+    "followers": 0,
+    "gallery": [],
+    "header_art": {
+      "sources": [
+        {
+          "height": 64,
+          "url": "https://i.scdn.co/image/a",
+          "width": 64
+        }
+      ]
+    },
+    "is_registered": false,
+    "monthly_listeners": 5,
+    "name": "Nova Vale",
+    "release_count": 0,
+    "singles": [
+      {
+        "art": {
+          "sources": [
+            {
+              "height": 64,
+              "url": "https://i.scdn.co/image/a",
+              "width": 64
+            }
+          ]
+        },
+        "color": 3162192,
+        "kind": "Album",
+        "round": true,
+        "subtitle": "Nova Vale",
+        "title": "Tides",
+        "track": {
+          "added_at": "",
+          "album": {
+            "name": "Tides",
+            "uri": "spotify:album:b"
+          },
+          "art": {
+            "sources": [
+              {
+                "height": 64,
+                "url": "https://i.scdn.co/image/a",
+                "width": 64
+              }
+            ]
+          },
+          "artist_names": "Nova Vale",
+          "artists": [
+            {
+              "name": "Nova Vale",
+              "uri": "spotify:artist:a"
+            }
+          ],
+          "color": 3162192,
+          "disc_number": 0,
+          "duration_ms": 200000,
+          "explicit": true,
+          "playable": true,
+          "playcount": null,
+          "title": "Low Sun",
+          "track_number": 0,
+          "uri": "spotify:track:a"
+        },
+        "uri": "spotify:album:b"
+      }
+    ],
+    "top_cities": [],
+    "top_tracks": [
+      {
+        "added_at": "",
+        "album": {
+          "name": "Tides",
+          "uri": "spotify:album:b"
+        },
+        "art": {
+          "sources": [
+            {
+              "height": 64,
+              "url": "https://i.scdn.co/image/a",
+              "width": 64
+            }
+          ]
+        },
+        "artist_names": "Nova Vale",
+        "artists": [
+          {
+            "name": "Nova Vale",
+            "uri": "spotify:artist:a"
+          }
+        ],
+        "color": 3162192,
+        "disc_number": 0,
+        "duration_ms": 200000,
+        "explicit": true,
+        "playable": true,
+        "playcount": null,
+        "title": "Low Sun",
+        "track_number": 0,
+        "uri": "spotify:track:a"
+      }
+    ],
+    "uri": "spotify:artist:a",
+    "verified": false
+  },
+  "home": {
+    "chips": [
+      {
+        "id": "music",
+        "label": "Music"
+      }
+    ],
+    "greeting": "Good evening",
+    "sections": [
+      {
+        "cards": [
+          {
+            "art": {
+              "sources": [
+                {
+                  "height": 64,
+                  "url": "https://i.scdn.co/image/a",
+                  "width": 64
+                }
+              ]
+            },
+            "color": 3162192,
+            "kind": "Album",
+            "round": true,
+            "subtitle": "Nova Vale",
+            "title": "Tides",
+            "track": {
+              "added_at": "",
+              "album": {
+                "name": "Tides",
+                "uri": "spotify:album:b"
+              },
+              "art": {
+                "sources": [
+                  {
+                    "height": 64,
+                    "url": "https://i.scdn.co/image/a",
+                    "width": 64
+                  }
+                ]
+              },
+              "artist_names": "Nova Vale",
+              "artists": [
+                {
+                  "name": "Nova Vale",
+                  "uri": "spotify:artist:a"
+                }
+              ],
+              "color": 3162192,
+              "disc_number": 0,
+              "duration_ms": 200000,
+              "explicit": true,
+              "playable": true,
+              "playcount": null,
+              "title": "Low Sun",
+              "track_number": 0,
+              "uri": "spotify:track:a"
+            },
+            "uri": "spotify:album:b"
+          }
+        ],
+        "subtitle": "New",
+        "title": "For you",
+        "uri": "s"
+      }
+    ]
+  },
+  "library": {
+    "items": [
+      {
+        "added_at": "",
+        "art": {
+          "sources": [
+            {
+              "height": 64,
+              "url": "https://i.scdn.co/image/a",
+              "width": 64
+            }
+          ]
+        },
+        "color": null,
+        "count": 3,
+        "kind": "Playlist",
+        "name": "Mornings",
+        "pinned": true,
+        "played_at": "",
+        "subtitle": "You",
+        "uri": "spotify:playlist:p"
+      }
+    ],
+    "total_count": 1
+  },
+  "lyrics": {
+    "is_rtl": false,
+    "language": null,
+    "lines": [
+      {
+        "end_ms": 2,
+        "start_ms": 1,
+        "syllables": [
+          {
+            "end_ms": 3,
+            "start": 3,
+            "start_ms": 2
+          }
+        ],
+        "words": "Ü la"
+      }
+    ],
+    "provider": null,
+    "provider_display_name": "Musixmatch",
+    "sync_type": "LINE_SYNCED"
+  },
+  "playlist": {
+    "art": {
+      "sources": [
+        {
+          "height": 64,
+          "url": "https://i.scdn.co/image/a",
+          "width": 64
+        }
+      ]
+    },
+    "color": 1,
+    "description": "Slow",
+    "owner": "You",
+    "owner_id": "",
+    "title": "Mornings",
+    "total_ms": 200000,
+    "total_tracks": 0,
+    "tracks": [
+      {
+        "added_at": "",
+        "album": {
+          "name": "Tides",
+          "uri": "spotify:album:b"
+        },
+        "art": {
+          "sources": [
+            {
+              "height": 64,
+              "url": "https://i.scdn.co/image/a",
+              "width": 64
+            }
+          ]
+        },
+        "artist_names": "Nova Vale",
+        "artists": [
+          {
+            "name": "Nova Vale",
+            "uri": "spotify:artist:a"
+          }
+        ],
+        "color": 3162192,
+        "disc_number": 0,
+        "duration_ms": 200000,
+        "explicit": true,
+        "playable": true,
+        "playcount": null,
+        "title": "Low Sun",
+        "track_number": 0,
+        "uri": "spotify:track:a"
+      }
+    ],
+    "uids": [
+      "u"
+    ],
+    "uri": "spotify:playlist:p"
+  },
+  "profile": {
+    "avatar": {
+      "sources": [
+        {
+          "height": 64,
+          "url": "https://i.scdn.co/image/a",
+          "width": 64
+        }
+      ]
+    },
+    "display_name": "Ana",
+    "uri": "spotify:user:ana",
+    "username": "ana"
+  },
+  "search_card": {
+    "albums": [
+      {
+        "art": {
+          "sources": [
+            {
+              "height": 64,
+              "url": "https://i.scdn.co/image/a",
+              "width": 64
+            }
+          ]
+        },
+        "color": 3162192,
+        "kind": "Album",
+        "round": true,
+        "subtitle": "Nova Vale",
+        "title": "Tides",
+        "track": {
+          "added_at": "",
+          "album": {
+            "name": "Tides",
+            "uri": "spotify:album:b"
+          },
+          "art": {
+            "sources": [
+              {
+                "height": 64,
+                "url": "https://i.scdn.co/image/a",
+                "width": 64
+              }
+            ]
+          },
+          "artist_names": "Nova Vale",
+          "artists": [
+            {
+              "name": "Nova Vale",
+              "uri": "spotify:artist:a"
+            }
+          ],
+          "color": 3162192,
+          "disc_number": 0,
+          "duration_ms": 200000,
+          "explicit": true,
+          "playable": true,
+          "playcount": null,
+          "title": "Low Sun",
+          "track_number": 0,
+          "uri": "spotify:track:a"
+        },
+        "uri": "spotify:album:b"
+      }
+    ],
+    "artists": [
+      {
+        "art": {
+          "sources": [
+            {
+              "height": 64,
+              "url": "https://i.scdn.co/image/a",
+              "width": 64
+            }
+          ]
+        },
+        "color": 3162192,
+        "kind": "Album",
+        "round": true,
+        "subtitle": "Nova Vale",
+        "title": "Tides",
+        "track": {
+          "added_at": "",
+          "album": {
+            "name": "Tides",
+            "uri": "spotify:album:b"
+          },
+          "art": {
+            "sources": [
+              {
+                "height": 64,
+                "url": "https://i.scdn.co/image/a",
+                "width": 64
+              }
+            ]
+          },
+          "artist_names": "Nova Vale",
+          "artists": [
+            {
+              "name": "Nova Vale",
+              "uri": "spotify:artist:a"
+            }
+          ],
+          "color": 3162192,
+          "disc_number": 0,
+          "duration_ms": 200000,
+          "explicit": true,
+          "playable": true,
+          "playcount": null,
+          "title": "Low Sun",
+          "track_number": 0,
+          "uri": "spotify:track:a"
+        },
+        "uri": "spotify:album:b"
+      }
+    ],
+    "audiobooks": [],
+    "authors": [],
+    "episodes": [],
+    "next": {},
+    "playlists": [
+      {
+        "art": {
+          "sources": [
+            {
+              "height": 64,
+              "url": "https://i.scdn.co/image/a",
+              "width": 64
+            }
+          ]
+        },
+        "color": 3162192,
+        "kind": "Album",
+        "round": true,
+        "subtitle": "Nova Vale",
+        "title": "Tides",
+        "track": {
+          "added_at": "",
+          "album": {
+            "name": "Tides",
+            "uri": "spotify:album:b"
+          },
+          "art": {
+            "sources": [
+              {
+                "height": 64,
+                "url": "https://i.scdn.co/image/a",
+                "width": 64
+              }
+            ]
+          },
+          "artist_names": "Nova Vale",
+          "artists": [
+            {
+              "name": "Nova Vale",
+              "uri": "spotify:artist:a"
+            }
+          ],
+          "color": 3162192,
+          "disc_number": 0,
+          "duration_ms": 200000,
+          "explicit": true,
+          "playable": true,
+          "playcount": null,
+          "title": "Low Sun",
+          "track_number": 0,
+          "uri": "spotify:track:a"
+        },
+        "uri": "spotify:album:b"
+      }
+    ],
+    "podcasts": [],
+    "profiles": [],
+    "query": "",
+    "top": {
+      "Card": {
+        "art": {
+          "sources": [
+            {
+              "height": 64,
+              "url": "https://i.scdn.co/image/a",
+              "width": 64
+            }
+          ]
+        },
+        "color": 3162192,
+        "kind": "Album",
+        "round": true,
+        "subtitle": "Nova Vale",
+        "title": "Tides",
+        "track": {
+          "added_at": "",
+          "album": {
+            "name": "Tides",
+            "uri": "spotify:album:b"
+          },
+          "art": {
+            "sources": [
+              {
+                "height": 64,
+                "url": "https://i.scdn.co/image/a",
+                "width": 64
+              }
+            ]
+          },
+          "artist_names": "Nova Vale",
+          "artists": [
+            {
+              "name": "Nova Vale",
+              "uri": "spotify:artist:a"
+            }
+          ],
+          "color": 3162192,
+          "disc_number": 0,
+          "duration_ms": 200000,
+          "explicit": true,
+          "playable": true,
+          "playcount": null,
+          "title": "Low Sun",
+          "track_number": 0,
+          "uri": "spotify:track:a"
+        },
+        "uri": "spotify:album:b"
+      }
+    },
+    "tracks": [
+      {
+        "added_at": "",
+        "album": {
+          "name": "Tides",
+          "uri": "spotify:album:b"
+        },
+        "art": {
+          "sources": [
+            {
+              "height": 64,
+              "url": "https://i.scdn.co/image/a",
+              "width": 64
+            }
+          ]
+        },
+        "artist_names": "Nova Vale",
+        "artists": [
+          {
+            "name": "Nova Vale",
+            "uri": "spotify:artist:a"
+          }
+        ],
+        "color": 3162192,
+        "disc_number": 0,
+        "duration_ms": 200000,
+        "explicit": true,
+        "playable": true,
+        "playcount": null,
+        "title": "Low Sun",
+        "track_number": 0,
+        "uri": "spotify:track:a"
+      }
+    ]
+  },
+  "search_track": {
+    "albums": [],
+    "artists": [],
+    "audiobooks": [],
+    "authors": [],
+    "episodes": [],
+    "next": {},
+    "playlists": [],
+    "podcasts": [],
+    "profiles": [],
+    "query": "",
+    "top": {
+      "Track": {
+        "added_at": "",
+        "album": {
+          "name": "Tides",
+          "uri": "spotify:album:b"
+        },
+        "art": {
+          "sources": [
+            {
+              "height": 64,
+              "url": "https://i.scdn.co/image/a",
+              "width": 64
+            }
+          ]
+        },
+        "artist_names": "Nova Vale",
+        "artists": [
+          {
+            "name": "Nova Vale",
+            "uri": "spotify:artist:a"
+          }
+        ],
+        "color": 3162192,
+        "disc_number": 0,
+        "duration_ms": 200000,
+        "explicit": true,
+        "playable": true,
+        "playcount": null,
+        "title": "Low Sun",
+        "track_number": 0,
+        "uri": "spotify:track:a"
+      }
+    },
+    "tracks": []
+  },
+  "state": {
+    "active_id": "phone",
+    "connected": true,
+    "devices": [
+      {
+        "active": false,
+        "id": "pc",
+        "kind": "computer",
+        "model": "Pixel 9",
+        "name": "Desk",
+        "volume": 1.0
+      },
+      {
+        "active": true,
+        "id": "phone",
+        "kind": "phone",
+        "model": "Pixel 9",
+        "name": "Pixel 9",
+        "volume": 1.0
+      }
+    ],
+    "player": {
+      "album_uri": "spotify:album:b",
+      "artist_uri": "",
+      "as_of_ms": 10000,
+      "buffering": false,
+      "can_seek": true,
+      "can_skip_next": true,
+      "can_skip_prev": true,
+      "context_title": "",
+      "context_uri": "",
+      "duration_ms": 200000,
+      "next": [
+        {
+          "artist": "",
+          "image": "",
+          "queued": true,
+          "title": "",
+          "uid": "",
+          "uri": "spotify:track:q"
+        }
+      ],
+      "playing": true,
+      "position_ms": 4000,
+      "repeat_context": false,
+      "repeat_track": false,
+      "shuffle": false,
+      "song": {
+        "artist": "",
+        "image": "https://i.scdn.co/image/abc",
+        "queued": false,
+        "title": "Low Sun",
+        "uid": "u",
+        "uri": "spotify:track:a"
+      },
+      "speed": 1.0
+    },
+    "revision": 1,
+    "status": "ready"
+  }
+}
