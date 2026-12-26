@@ -427,6 +427,17 @@ impl Desk {
             tr("Play"),
             Do::Play(Route::item(&u)),
         ));
+        if u.starts_with("spotify:playlist:")
+            || u.starts_with("spotify:album:")
+            || u == LIKED
+            || matches!(item.map(|i| i.kind), Some(LibraryKind::LikedSongs))
+        {
+            list.push(Entry::new(
+                Icon::Queue,
+                tr("Add to queue"),
+                Do::QueueCollection(Route::item(&u)),
+            ));
+        }
         list.push(Entry::new(
             Icon::ChevronRight,
             tr("Open"),

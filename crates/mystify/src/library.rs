@@ -7,10 +7,21 @@ use std::rc::Rc;
 /// Library filters. At most four choices; none selected means everything.
 pub const KINDS: [&str; 6] = ["Playlists", "Albums", "Artists", "Podcasts", "Audiobooks", "Folders"];
 
-/// Payload carried when dragging one or more songs onto a sidebar playlist.
+/// Payload carried when dragging one or more songs onto a sidebar playlist, queue, or within
+/// the listener's own custom-ordered playlist to rearrange rows.
 #[derive(Clone)]
 pub struct DraggedSongs {
     pub tracks: Vec<Track>,
+    pub reorder: Option<(String, String)>,
+}
+
+/// Payload carried when dragging a playlist or folder in the library sidebar to rearrange it.
+#[derive(Clone)]
+pub struct DraggedLibraryItem {
+    pub uri: String,
+    pub name: String,
+    pub kind: LibraryKind,
+    pub art: ImageSet,
 }
 
 /// Only real Spotify tracks can be dropped into playlists or Liked Songs.
@@ -21,6 +32,23 @@ pub fn can_drag_track(t: &Track) -> bool {
 /// Whether a sidebar library item accepts dropped songs.
 fn can_accept_song_drop(i: &LibraryItem) -> bool {
     matches!(i.kind, LibraryKind::LikedSongs | LibraryKind::Playlist)
+}
+
+/// Whether a sidebar library item can be dragged to reorder or place in a folder.
+fn can_drag_library_item(i: &LibraryItem) -> bool {
+    matches!(i.kind, LibraryKind::Playlist | LibraryKind::Folder)
+}
+
+/// Horizontal insertion line drawn while dragging a row or sidebar item to reorder it.
+fn draw_drop_line(ui: &mut Ui, b: Rect, after: bool) {
+    let y = if after { b.bottom() - 1.5 } else { b.top() + 0.5 };
+    let line = rect(b.left() + 8., y, (b.width() - 16.).max(12.), 2.5);
+    ui.painter().fill(line, 1.25, accent_color());
+    ui.painter().fill(
+        Rect::from_center_size(vec2(line.left(), line.center().y), Vec2::splat(7.)),
+        Corner::Capsule,
+        accent_color(),
+    );
 }
 
 /// Map an original row into the full playback order, keeping repeated URIs distinct.
@@ -53,6 +81,7 @@ pub struct Found {
     /// How many pages there were for a search. The folders it looks into are among them.
     pages: usize,
     kind: Option<usize>,
+    owner: Option<PlaylistOwnerFilter>,
     sort: LibrarySort,
     q: String,
     items: Rc<Vec<LibraryItem>>,
@@ -157,14 +186,35 @@ fn creator(i: &LibraryItem) -> (u8, String, String) {
     };
     (if by == "You" { 0 } else if by.is_empty() { 2 } else { 1 }, by.to_lowercase(), i.name.to_lowercase())
 }
+/// Whether a library entry matches the playlist owner sub-filter (`By you` or `By Spotify`).
+fn fits_owner(i: &LibraryItem, owner: PlaylistOwnerFilter) -> bool {
+    match owner {
+        PlaylistOwnerFilter::ByYou => {
+            i.kind == LibraryKind::LikedSongs
+                || (i.kind == LibraryKind::Playlist && i.subtitle.eq_ignore_ascii_case("You"))
+        }
+        PlaylistOwnerFilter::BySpotify => {
+            i.kind == LibraryKind::Playlist && i.subtitle.eq_ignore_ascii_case("Spotify")
+        }
+    }
+}
 /// Entries of one kind that match `q`, sorted, pinned ones first.
-fn filter<'a>(all: impl Iterator<Item = &'a LibraryItem>, kind: Option<usize>, q: &str, sort: LibrarySort) -> Vec<LibraryItem> {
+fn filter<'a>(
+    all: impl Iterator<Item = &'a LibraryItem>,
+    kind: Option<usize>,
+    owner: Option<PlaylistOwnerFilter>,
+    q: &str,
+    sort: LibrarySort,
+) -> Vec<LibraryItem> {
     let q = q.trim().to_lowercase();
     let mut seen = HashSet::new();
+    let owner = owner.filter(|_| kind == Some(0));
     let mut out: Vec<_> = all
         .filter(|i| {
             // Every artist has the subtitle "Artist", so it says nothing about a match.
-            kind.is_none_or(|k| fits(i, k)) && (q.is_empty() || i.name.to_lowercase().contains(&q) || i.kind != LibraryKind::Artist && i.subtitle.to_lowercase().contains(&q))
+            kind.is_none_or(|k| fits(i, k))
+                && owner.is_none_or(|o| fits_owner(i, o))
+                && (q.is_empty() || i.name.to_lowercase().contains(&q) || i.kind != LibraryKind::Artist && i.subtitle.to_lowercase().contains(&q))
         })
         .filter(|i| q.is_empty() || seen.insert(&i.uri))
         .cloned()
@@ -175,6 +225,7 @@ fn filter<'a>(all: impl Iterator<Item = &'a LibraryItem>, kind: Option<usize>, q
         LibrarySort::Added => out.sort_by(|a, b| b.added_at.cmp(&a.added_at)),
         LibrarySort::Name => out.sort_by_cached_key(|i| i.name.to_lowercase()),
         LibrarySort::Creator => out.sort_by_cached_key(creator),
+        LibrarySort::Custom => {}
     }
     // Liked Songs and Your Episodes were never saved on a day, and would end up last for it.
     let undated = |i: &LibraryItem| {
@@ -194,7 +245,9 @@ impl Desk {
     pub fn found(&mut self, whole: bool) -> Option<Rc<Vec<LibraryItem>>> {
         // Folded, the field of the library is gone, and so is what it filtered.
         let q = if whole { "" } else { self.library_filter() }.to_owned();
-        self.sorted(whole as usize, &Route::library(), self.v.kind.filter(|_| !whole), q)
+        let kind = self.v.kind.filter(|_| !whole);
+        let owner = self.v.playlist_owner.filter(|_| !whole && kind == Some(0));
+        self.sorted(whole as usize, &Route::library(), kind, owner, q)
     }
     /// What the library is searched for. The field on top of the Spotify version leaves it alone.
     fn library_filter(&self) -> &str {
@@ -204,12 +257,21 @@ impl Desk {
             ""
         }
     }
-    fn sorted(&mut self, slot: usize, route: &Route, kind: Option<usize>, q: String) -> Option<Rc<Vec<LibraryItem>>> {
+    fn sorted(
+        &mut self,
+        slot: usize,
+        route: &Route,
+        kind: Option<usize>,
+        owner: Option<PlaylistOwnerFilter>,
+        q: String,
+    ) -> Option<Rc<Vec<LibraryItem>>> {
         let page = self.pages.get(route)?.clone();
         let sort = self.extra.library_sort;
         let search = !q.trim().is_empty();
         let pages = if search { self.pages.len() } else { 0 };
-        if let Some(f) = self.v.found[slot].as_ref().filter(|f| Arc::ptr_eq(&f.page, &page) && (f.pages, f.kind, f.sort) == (pages, kind, sort) && f.q == q) {
+        if let Some(f) = self.v.found[slot].as_ref().filter(|f| {
+            Arc::ptr_eq(&f.page, &page) && (f.pages, f.kind, f.owner, f.sort) == (pages, kind, owner, sort) && f.q == q
+        }) {
             return Some(f.items.clone());
         }
         // A search looks into folders too. Those that are not loaded yet join in when they arrive.
@@ -233,8 +295,8 @@ impl Desk {
             Page::Library(l) => &l.items[..],
             _ => &[],
         });
-        let items = Rc::new(filter(all, kind, &q, sort));
-        self.v.found[slot] = Some(Found { page, pages, kind, sort, q, items: items.clone() });
+        let items = Rc::new(filter(all, kind, owner, &q, sort));
+        self.v.found[slot] = Some(Found { page, pages, kind, owner, sort, q, items: items.clone() });
         Some(items)
     }
     fn places(&self) -> [(Icon, &'static str, Route, bool); 3] {
@@ -479,8 +541,44 @@ impl Desk {
     /// Filters for the kinds the library has, in as many lines as they need. Returns their height.
     pub fn kinds(&mut self, ui: &mut Ui, a: Rect) -> f32 {
         let size = 12.5;
-        // The chosen one stays even when nothing is left of its kind, so it can be turned off.
         let all = self.library();
+        // When Playlists is active, expose "By you" and "By Spotify" sub-filters right beside it.
+        if self.v.kind == Some(0) {
+            let mut choices: Vec<(u8, &str, bool)> = vec![(0, tr(KINDS[0]), true)];
+            let has_you = self.v.playlist_owner == Some(PlaylistOwnerFilter::ByYou)
+                || all.iter().any(|i| fits_owner(i, PlaylistOwnerFilter::ByYou));
+            let has_spotify = self.v.playlist_owner == Some(PlaylistOwnerFilter::BySpotify)
+                || all.iter().any(|i| fits_owner(i, PlaylistOwnerFilter::BySpotify));
+            if has_you {
+                choices.push((1, tr("By you"), self.v.playlist_owner == Some(PlaylistOwnerFilter::ByYou)));
+            }
+            if has_spotify {
+                choices.push((2, tr("By Spotify"), self.v.playlist_owner == Some(PlaylistOwnerFilter::BySpotify)));
+            }
+            let words: Vec<f32> = choices.iter().map(|(_, label, _)| ui.ctx.measure(label, size, Weight::Semibold).x).collect();
+            let spare = (a.width() + 4. - words.iter().map(|w| w + 4.).sum::<f32>()) / words.len().max(1) as f32;
+            let pad = if spare < 14. { 22. } else { spare.min(28.) };
+            let widths: Vec<f32> = words.iter().map(|w| w + pad).collect();
+            let at = flow(&widths, 4., a.width());
+            for (n, (tag, label, on)) in choices.into_iter().enumerate() {
+                if chip(ui, ("kind-sub", tag), sub(a, at[n].0, at[n].1 as f32 * 32., widths[n], 28.), label, size, on) {
+                    match tag {
+                        0 => {
+                            self.v.kind = None;
+                            self.v.playlist_owner = None;
+                        }
+                        1 => {
+                            self.v.playlist_owner = (!on).then_some(PlaylistOwnerFilter::ByYou);
+                        }
+                        _ => {
+                            self.v.playlist_owner = (!on).then_some(PlaylistOwnerFilter::BySpotify);
+                        }
+                    }
+                }
+            }
+            return 28. + 32. * at.last().map_or(0, |p| p.1) as f32;
+        }
+        // The chosen one stays even when nothing is left of its kind, so it can be turned off.
         let shown: Vec<usize> = (0..KINDS.len()).filter(|k| self.v.kind == Some(*k) || all.iter().any(|i| fits(i, *k))).collect();
         let words: Vec<f32> = shown.iter().map(|k| ui.ctx.measure(tr(KINDS[*k]), size, Weight::Semibold).x).collect();
         let spare = (a.width() + 4. - words.iter().map(|w| w + 4.).sum::<f32>()) / words.len().max(1) as f32;
@@ -490,7 +588,8 @@ impl Desk {
         for (n, i) in shown.into_iter().enumerate() {
             let on = self.v.kind == Some(i);
             if chip(ui, ("kind", i), sub(a, at[n].0, at[n].1 as f32 * 32., widths[n], 28.), tr(KINDS[i]), size, on) {
-                self.v.kind = (!on).then_some(i)
+                self.v.kind = (!on).then_some(i);
+                self.v.playlist_owner = None;
             }
         }
         28. + 32. * at.last().map_or(0, |p| p.1) as f32
@@ -549,7 +648,11 @@ impl Desk {
             ui.spacing = 0.;
             let grid = !rail && view == LibraryView::Grid;
             let key = ui.make_id("filter");
-            let now = if rail { Id::new(sort) } else { Id::new((self.v.kind, &self.v.query, &self.v.library_query, sort, view)) };
+            let now = if rail {
+                Id::new(sort)
+            } else {
+                Id::new((self.v.kind, self.v.playlist_owner, &self.v.query, &self.v.library_query, sort, view))
+            };
             if ui.ctx.try_get::<Id>(key) != Some(now) {
                 ui.ctx.set(key, now);
                 set_scroll_offset(ui, if grid { "covers" } else { "items" }, Vec2::ZERO);
@@ -606,13 +709,38 @@ impl Desk {
         let plays = self.audio.is_context_active(route.as_ref().map_or(&i.uri, |r| r.uri()));
         let flat = css::spotify();
         let radius = if flat { 6. } else { 12. };
+        if can_drag_library_item(i) && ui.ctx.input.down && ui.ctx.is_active(id) && ui.ctx.dragged_id().is_none()
+            && ui.ctx.input.pointer.is_some_and(|p| (p - ui.ctx.input.press_origin).length() > 6.)
+        {
+            ui.ctx.start_drag(
+                id,
+                Box::new(DraggedLibraryItem {
+                    uri: i.uri.clone(),
+                    name: display.to_owned(),
+                    kind: i.kind,
+                    art: i.art.clone(),
+                }),
+                vec2(22., 22.),
+                vec2(224., 42.),
+            );
+        }
         let dragging_songs = ui.ctx.dragged::<DraggedSongs>().is_some() && can_accept_song_drop(i);
+        let dragged_lib = ui.ctx.dragged::<DraggedLibraryItem>();
+        let can_drop_lib = dragged_lib
+            .as_ref()
+            .is_some_and(|d| d.uri != i.uri && can_drag_library_item(i));
         let drop_rect = c.intersect(ui.clip);
-        let drop_over = dragging_songs
-            && drop_rect.width() > 0.
-            && drop_rect.height() > 0.
-            && ui.ctx.drag_over::<DraggedSongs>(drop_rect);
-        if drop_over {
+        let drop_valid = drop_rect.width() > 0. && drop_rect.height() > 0.;
+        let drop_over_songs = dragging_songs && drop_valid && ui.ctx.drag_over::<DraggedSongs>(drop_rect);
+        let drop_over_lib = can_drop_lib && drop_valid && ui.ctx.drag_over::<DraggedLibraryItem>(drop_rect);
+        let into_folder = drop_over_lib
+            && i.kind == LibraryKind::Folder
+            && dragged_lib.as_ref().is_some_and(|d| d.kind == LibraryKind::Playlist)
+            && ui.ctx.input.pointer.is_some_and(|p| {
+                let band = c.height() * 0.25;
+                p.y >= c.top() + band && p.y <= c.bottom() - band
+            });
+        if drop_over_songs || into_folder {
             ui.painter().fill(c, radius, accent_color().fade(0.26));
             ui.painter().stroke(c, radius, 1.5, accent_color().fade(0.85));
         } else if dragging_songs {
@@ -620,9 +748,36 @@ impl Desk {
         } else {
             ui.painter().fill(c, radius, Color::white(0.14 * t + 0.07 * h * (1. - t)));
         }
+        if drop_over_lib && !into_folder {
+            let after = ui.ctx.input.pointer.is_some_and(|p| p.y >= c.center().y);
+            draw_drop_line(ui, c, after);
+        }
         if dragging_songs {
             if let Some(dragged) = ui.ctx.take_drop::<DraggedSongs>(drop_rect) {
                 self.drop_songs_on_library_item(ui.ctx, i, dragged.tracks);
+            }
+        }
+        if can_drop_lib {
+            if let Some(dragged) = ui.ctx.take_drop::<DraggedLibraryItem>(drop_rect) {
+                let pos = if into_folder {
+                    i.uri
+                        .rsplit_once(":folder:")
+                        .map(|(_, hash)| actions::RootlistPosition::BeforeUri(format!("spotify:end-group:{hash}")))
+                } else {
+                    let after = ui.ctx.input.pointer.is_some_and(|p| p.y >= c.center().y);
+                    Some(if after {
+                        actions::RootlistPosition::AfterUri(i.uri.clone())
+                    } else {
+                        actions::RootlistPosition::BeforeUri(i.uri.clone())
+                    })
+                };
+                if let Some(pos) = pos {
+                    if !into_folder && self.extra.library_sort != LibrarySort::Custom {
+                        self.extra.library_sort = LibrarySort::Custom;
+                        self.save();
+                    }
+                    self.change(ui.ctx, changes::Change::Place(dragged.uri, pos));
+                }
             }
         }
         let color = if plays { accent_color() } else { WHITE };
@@ -676,7 +831,10 @@ impl Desk {
         if r.hovered {
             ui.ctx.cursor = rust_glass::context::Cursor::Pointer
         }
-        if r.clicked() && ui.ctx.dragged::<DraggedSongs>().is_none() {
+        if r.clicked()
+            && ui.ctx.dragged::<DraggedSongs>().is_none()
+            && ui.ctx.dragged::<DraggedLibraryItem>().is_none()
+        {
             self.v.shelf_row = n;
             match route {
                 Some(route) => {
@@ -772,7 +930,7 @@ impl Desk {
             }
             ui.space(16.);
         }
-        let items = if root { self.found(false) } else { self.sorted(2, route, None, String::new()) }.unwrap_or_default();
+        let items = if root { self.found(false) } else { self.sorted(2, route, None, None, String::new()) }.unwrap_or_default();
         if items.is_empty() {
             let (title, hint) = if root {
                 (tr("Nothing here"), tr("Choose another filter, or clear the search"))
@@ -864,6 +1022,18 @@ impl Desk {
         id: Id,
         tracks: impl FnOnce() -> Vec<Track>,
     ) {
+        self.maybe_start_song_drag_with_reorder(ctx, id, None, tracks);
+    }
+
+    /// Like [`Self::maybe_start_song_drag`], optionally carrying source playlist `(uri, uid)`
+    /// so dropping onto another row in the same custom-ordered playlist reorders it directly.
+    fn maybe_start_song_drag_with_reorder(
+        &self,
+        ctx: &mut Context,
+        id: Id,
+        reorder: Option<(String, String)>,
+        tracks: impl FnOnce() -> Vec<Track>,
+    ) {
         if ctx.input.down
             && ctx.is_active(id)
             && ctx.dragged_id().is_none()
@@ -871,9 +1041,10 @@ impl Desk {
         {
             let tracks: Vec<Track> = tracks().into_iter().filter(can_drag_track).collect();
             if !tracks.is_empty() {
+                let reorder = (tracks.len() == 1).then_some(reorder).flatten();
                 ctx.start_drag(
                     id,
-                    Box::new(DraggedSongs { tracks }),
+                    Box::new(DraggedSongs { tracks, reorder }),
                     vec2(22., 22.),
                     vec2(236., 44.),
                 );
@@ -945,8 +1116,25 @@ impl Desk {
         }
     }
 
-    /// Floating preview chip drawn under the pointer while dragging songs to a playlist.
+    /// Floating preview chip drawn under the pointer while dragging songs or library items.
     pub fn draw_song_drag_preview(&mut self, ctx: &mut Context) {
+        if let (Some(dragged), Some(b)) = (ctx.dragged::<DraggedLibraryItem>(), ctx.drag_rect()) {
+            let layer = ctx.layer(Id::new("library-drag-preview"), Order::Tooltip);
+            let mut ui = Ui::new(ctx, layer, Id::new("library-drag-preview"), b);
+            ui.clip = Rect::EVERYTHING;
+            let bg = Color::rgba(0.11, 0.11, 0.14, 0.94);
+            ui.painter().fill(b, 12., bg);
+            ui.painter().stroke(b, 12., 1.2, accent_color().fade(0.75));
+            let art = sub(b, 7., 6., 30., 30.);
+            if dragged.kind == LibraryKind::Folder {
+                folder_art(&mut ui, art);
+            } else {
+                self.cover(&mut ui, art, &dragged.art, false, Icon::Music);
+            }
+            let text_w = (b.width() - 56.).max(20.);
+            text(&mut ui, sub(b, 44., 0., text_w, b.height()), &dragged.name, 13., Weight::Semibold, WHITE);
+            return;
+        }
         let (Some(dragged), Some(b)) = (ctx.dragged::<DraggedSongs>(), ctx.drag_rect()) else {
             return;
         };
@@ -1094,7 +1282,10 @@ impl Desk {
         }
         let choosing = self.v.selecting && canonical_uri(list.uri) == self.v.selection_uri;
         let liked_page = list.uri == LIKED || list.uri == LIKED_SONGS_URI || self.route.uri() == LIKED;
-        let has_added = liked_page || flat && ts.iter().take(30).any(|t| !t.added_at.is_empty());
+        let has_added = liked_page || ts.iter().take(30).any(|t| !t.added_at.is_empty());
+        let can_reorder = list.own.is_some()
+            && self.playlist_sort_for(list.uri, liked_page).key == PlaylistSort::Custom
+            && !(self.v.playlist_find_open && !self.v.playlist_find_query.trim().is_empty());
         let text_x = if list.art { 46. + h } else { 46. };
         let cols = compute_track_columns(
             w,
@@ -1165,13 +1356,39 @@ impl Desk {
             let (r, _) = hit(ui, id, b, name);
             let available = t.is_playable();
             if can_drag_track(t) && !choosing {
-                self.maybe_start_song_drag(ui.ctx, r.id, || {
+                let reorder = can_reorder.then(|| source.clone()).flatten();
+                self.maybe_start_song_drag_with_reorder(ui.ctx, r.id, reorder, || {
                     if !self.v.selected_tracks.is_empty() && self.v.selected_tracks.contains(&t.uri) {
                         self.selected_tracks_in(&list)
                     } else {
                         vec![t.clone()]
                     }
                 });
+            }
+            if can_reorder {
+                if let Some((ref target_uri, ref target_uid)) = source {
+                    let reorder_match = ui.ctx.dragged::<DraggedSongs>().and_then(|d| d.reorder.clone());
+                    if let Some((drag_uri, drag_uid)) = reorder_match {
+                        if drag_uri == *target_uri && drag_uid != *target_uid {
+                            let drop_rect = b.intersect(ui.clip);
+                            if drop_rect.width() > 0. && drop_rect.height() > 0. {
+                                if ui.ctx.drag_over::<DraggedSongs>(drop_rect) {
+                                    let after = ui.ctx.input.pointer.is_some_and(|p| p.y >= b.center().y);
+                                    draw_drop_line(ui, b, after);
+                                }
+                                if ui.ctx.take_drop::<DraggedSongs>(drop_rect).is_some() {
+                                    let after = ui.ctx.input.pointer.is_some_and(|p| p.y >= b.center().y);
+                                    let pos = if after {
+                                        actions::PlaylistPosition::AfterUid(target_uid.clone())
+                                    } else {
+                                        actions::PlaylistPosition::BeforeUid(target_uid.clone())
+                                    };
+                                    self.change(ui.ctx, changes::Change::Move(drag_uri, drag_uid, pos));
+                                }
+                            }
+                        }
+                    }
+                }
             }
             let menu_open = matches!(&self.v.menu, Some(Menu::Song(song, _)) if song.uri == t.uri);
             let inside = r.hovered || self.over(ui, b) || menu_open;
@@ -1456,18 +1673,18 @@ mod tests {
     fn filters_by_kind_and_text_and_keeps_pins_on_top() {
         let item = |name: &str, kind, pinned| LibraryItem { name: name.into(), uri: name.into(), kind, pinned, ..Default::default() };
         let all = [item("Ochre", LibraryKind::Album, false), item("Road", LibraryKind::Playlist, false), item("Дорога", LibraryKind::Playlist, true)];
-        let names = |kind, q| filter(all.iter(), kind, q, LibrarySort::Recents).into_iter().map(|i| i.name).collect::<Vec<_>>();
+        let names = |kind, q| filter(all.iter(), kind, None, q, LibrarySort::Recents).into_iter().map(|i| i.name).collect::<Vec<_>>();
         assert_eq!(names(None, ""), ["Дорога", "Ochre", "Road"], "without dates the order stays as it came");
         assert_eq!(names(Some(0), ""), ["Дорога", "Road"]);
         assert_eq!(names(None, " дОРо "), ["Дорога"]);
         assert!(names(Some(2), "").is_empty());
         let vera = LibraryItem { subtitle: "Artist".into(), ..item("Vera", LibraryKind::Artist, false) };
-        assert!(filter([vera].iter(), None, "artist", LibrarySort::Name).is_empty(), "every artist is an Artist");
+        assert!(filter([vera].iter(), None, None, "artist", LibrarySort::Name).is_empty(), "every artist is an Artist");
         let twice = [item("Road", LibraryKind::Playlist, false), item("Road", LibraryKind::Playlist, false)];
-        assert_eq!(filter(twice.iter(), None, "road", LibrarySort::Name).len(), 1, "a list and its folder both have it");
+        assert_eq!(filter(twice.iter(), None, None, "road", LibrarySort::Name).len(), 1, "a list and its folder both have it");
     }
     #[test]
-    fn sorts_the_library_four_ways() {
+    fn sorts_the_library_five_ways_and_filters_playlist_owners() {
         let item = |name: &str, kind, by: &str, added: &str, played: &str| LibraryItem { name: name.into(), kind, subtitle: by.into(), added_at: added.into(), played_at: played.into(), ..Default::default() };
         let all = [
             item("Mix", LibraryKind::Playlist, "You", "2026-01-05T00:00:00Z", ""),
@@ -1475,13 +1692,21 @@ mod tests {
             item("ember", LibraryKind::Album, "Vera Lund", "2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z"),
             item("Night Ferry", LibraryKind::Artist, "Artist", "2026-01-09T00:00:00Z", ""),
             item("Liked Songs", LibraryKind::LikedSongs, "", "", ""),
+            item("Discover Weekly", LibraryKind::Playlist, "Spotify", "2026-01-02T00:00:00Z", ""),
             item("Coast", LibraryKind::Playlist, "31abcdefghijklmnopqrstuvw0xy", "2026-01-03T00:00:00Z", "2025-12-01T00:00:00Z"),
         ];
-        let names = |sort| filter(all.iter(), None, "", sort).into_iter().map(|i| i.name).collect::<Vec<_>>();
-        assert_eq!(names(LibrarySort::Recents), ["Liked Songs", "ember", "Night Ferry", "Mix", "Coast", "Trips"]);
-        assert_eq!(names(LibrarySort::Added), ["Liked Songs", "Night Ferry", "Mix", "Coast", "ember", "Trips"]);
-        assert_eq!(names(LibrarySort::Name), ["Coast", "ember", "Liked Songs", "Mix", "Night Ferry", "Trips"]);
-        assert_eq!(names(LibrarySort::Creator), ["Liked Songs", "Mix", "Night Ferry", "ember", "Coast", "Trips"], "a generated name is no creator");
+        let names = |sort| filter(all.iter(), None, None, "", sort).into_iter().map(|i| i.name).collect::<Vec<_>>();
+        assert_eq!(names(LibrarySort::Recents), ["Liked Songs", "ember", "Night Ferry", "Mix", "Coast", "Discover Weekly", "Trips"]);
+        assert_eq!(names(LibrarySort::Added), ["Liked Songs", "Night Ferry", "Mix", "Coast", "Discover Weekly", "ember", "Trips"]);
+        assert_eq!(names(LibrarySort::Name), ["Coast", "Discover Weekly", "ember", "Liked Songs", "Mix", "Night Ferry", "Trips"]);
+        assert_eq!(names(LibrarySort::Creator), ["Liked Songs", "Mix", "Night Ferry", "Discover Weekly", "ember", "Coast", "Trips"], "a generated name is no creator");
+        assert_eq!(names(LibrarySort::Custom), ["Mix", "Trips", "ember", "Night Ferry", "Liked Songs", "Discover Weekly", "Coast"], "custom preserves rootlist order");
+        let by_you: Vec<_> = filter(all.iter(), Some(0), Some(PlaylistOwnerFilter::ByYou), "", LibrarySort::Custom)
+            .into_iter().map(|i| i.name).collect();
+        assert_eq!(by_you, ["Mix", "Liked Songs"]);
+        let by_spotify: Vec<_> = filter(all.iter(), Some(0), Some(PlaylistOwnerFilter::BySpotify), "", LibrarySort::Custom)
+            .into_iter().map(|i| i.name).collect();
+        assert_eq!(by_spotify, ["Discover Weekly"]);
     }
     #[test]
     fn track_columns_protect_title_and_never_overlap() {

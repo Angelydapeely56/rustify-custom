@@ -74,6 +74,7 @@ impl Desk {
                 .host_commands
                 .push(rust_glass::context::HostCommand::OpenUrl(u)),
             Do::Play(r) => self.play_route(ctx, r),
+            Do::QueueCollection(r) => self.queue_route(ctx, r),
             Do::Pin(u, on) => self.change(ctx, Change::Pin(u, on)),
             Do::Next(menu) => self.popup(ctx, menu),
             Do::Edit(u) => {

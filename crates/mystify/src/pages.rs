@@ -525,6 +525,26 @@ impl Desk {
         self.v.head_actions = a;
         let combo_w = if flat { 176. } else { (a.width() * 0.4).clamp(150., 240.) };
         let combo = if flat { sub(a, a.width() - combo_w - 38., 11., combo_w, 34.) } else { sub(a, 0., 2., combo_w, 34.) };
+        let search_btn = if flat {
+            rect(combo.left() - 38., combo.top() + 1., 32., 32.)
+        } else {
+            let after_dir = if current.key != PlaylistSort::Custom { 42. } else { 6. };
+            rect(combo.right() + after_dir, combo.top() + 1., 32., 32.)
+        };
+        if icon(
+            ui,
+            ("playlist-search-btn", uri),
+            search_btn,
+            Icon::Search,
+            tr("Search in playlist (Ctrl+F)"),
+            self.v.playlist_find_open,
+        ) {
+            if self.v.playlist_find_open {
+                self.close_playlist_find(ui.ctx);
+            } else {
+                self.open_playlist_find(ui.ctx);
+            }
+        }
         if flat && self.mixes(uri) {
             let r = ui.interact(ui.make_id(("mixed-sort", uri)), combo, Sense::Hover);
             text(ui, sub(combo, 12., 0., combo.width() - 36., combo.height()), tr("Custom order"), 14., Weight::Medium, MUTED);
@@ -808,6 +828,13 @@ impl Desk {
                     }
                 }
                 x += if flat { step } else { 46. }
+            }
+            if uri.starts_with("spotify:album:") || uri.starts_with("spotify:playlist:") || is_liked(uri) {
+                if icon(ui, "queue-all", mid(x - 4., side, side), Icon::Queue, tr("Add to queue"), false) {
+                    let list = tracks();
+                    self.queue_tracks_batch(ui.ctx, &list);
+                }
+                x += if flat { step } else { 44. };
             }
         }
         if let Some(kind) = h.saves {

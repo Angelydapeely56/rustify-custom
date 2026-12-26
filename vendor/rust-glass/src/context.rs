@@ -340,6 +340,13 @@ pub struct Context {
     morphs: HashMap<Id, Morph>,
     /// Drawing a lifted drag copy: register no hits, focus targets or scroll areas.
     pub(crate) ghost: bool,
+    /// Touch gesture state for drag-to-scroll, momentum coasting, and long-press.
+    touch_drag_widget: bool,
+    touch_scrolling: bool,
+    touch_scroll_target: [Option<Id>; 2],
+    touch_vel: Vec2,
+    touch_coast: Vec2,
+    touch_long_pressed: bool,
 }
 
 /// A widget's state, with the frame and time it was last used.
@@ -441,6 +448,12 @@ impl Context {
             drag: None,
             morphs: HashMap::new(),
             ghost: false,
+            touch_drag_widget: false,
+            touch_scrolling: false,
+            touch_scroll_target: [None; 2],
+            touch_vel: Vec2::ZERO,
+            touch_coast: Vec2::ZERO,
+            touch_long_pressed: false,
         }
     }
 
@@ -529,6 +542,20 @@ impl Context {
                 }
             }
         }
+        if self.input.pressed || self.input.secondary_clicked || self.input.middle_clicked || self.input.scroll != Vec2::ZERO {
+            self.touch_coast = Vec2::ZERO;
+        }
+        if self.input.touch_cancelled {
+            self.touch_drag_widget = false;
+            self.touch_scrolling = false;
+            self.touch_scroll_target = [None; 2];
+            self.touch_vel = Vec2::ZERO;
+            self.touch_coast = Vec2::ZERO;
+            self.touch_long_pressed = false;
+            self.active = None;
+            self.drag = None;
+        }
+        let mut best_sense = None;
         if let Some(p) = self.input.pointer {
             let key = |h: &Hit, i: usize| {
                 let l = &self.layers[h.layer];
@@ -566,6 +593,7 @@ impl Context {
             if self.autoscroll.is_none()
                 && let Some((_, h)) = best
             {
+                best_sense = Some(h.sense);
                 self.hovered = Some(h.id);
                 if self.input.pressed {
                     if h.sense != Sense::Hover {
@@ -576,6 +604,116 @@ impl Context {
                     let z = self.z_top;
                     self.layers[h.layer].z = z;
                 }
+            }
+        }
+        // Touch drag-to-scroll, long-press context menu, and inertial momentum.
+        if self.input.touch_active && self.input.pressed {
+            self.touch_scrolling = false;
+            self.touch_long_pressed = false;
+            self.touch_vel = Vec2::ZERO;
+            self.touch_drag_widget = best_sense == Some(Sense::Drag);
+            self.touch_scroll_target = self.scroll_target;
+        }
+        let touch_axes = [self.touch_scroll_target[0].is_some(), self.touch_scroll_target[1].is_some()];
+        if self.input.touch_active && !self.touch_drag_widget && !self.touch_long_pressed {
+            const TOUCH_SLOP: f32 = 8.0;
+            const LONG_PRESS_SECS: f64 = 0.50;
+            if let Some(p) = self.input.pointer {
+                let travel = p - self.input.touch_origin;
+                let can_scroll = (touch_axes[0] && travel.x.abs() >= TOUCH_SLOP)
+                    || (touch_axes[1] && travel.y.abs() >= TOUCH_SLOP);
+                if !self.touch_scrolling && can_scroll {
+                    self.touch_scrolling = true;
+                    self.active = None;
+                    self.drag = None;
+                    self.hovered = None;
+                    self.scroll_target = self.touch_scroll_target;
+                    let init = vec2(
+                        if touch_axes[0] { travel.x } else { 0.0 },
+                        if touch_axes[1] { travel.y } else { 0.0 },
+                    );
+                    self.input.scroll += init;
+                    self.repaint = true;
+                } else if self.touch_scrolling {
+                    self.active = None;
+                    self.drag = None;
+                    self.hovered = None;
+                    self.scroll_target = self.touch_scroll_target;
+                    let step = vec2(
+                        if touch_axes[0] { self.input.touch_delta.x } else { 0.0 },
+                        if touch_axes[1] { self.input.touch_delta.y } else { 0.0 },
+                    );
+                    if step != Vec2::ZERO {
+                        self.input.scroll += step;
+                        if self.dt > 0.0005 {
+                            let inst = vec2(
+                                (step.x / self.dt).clamp(-6000.0, 6000.0),
+                                (step.y / self.dt).clamp(-6000.0, 6000.0),
+                            );
+                            self.touch_vel = self.touch_vel * 0.6 + inst * 0.4;
+                        }
+                        self.repaint = true;
+                    }
+                } else if travel.length() < TOUCH_SLOP
+                    && let Some(held) = self.input.touch_held_for(time)
+                {
+                    if held >= LONG_PRESS_SECS {
+                        self.input.secondary_clicked = true;
+                        self.touch_long_pressed = true;
+                        self.active = None;
+                        self.drag = None;
+                        self.repaint = true;
+                    } else {
+                        self.request_repaint_after(std::time::Duration::from_secs_f64(
+                            (LONG_PRESS_SECS - held).max(0.01),
+                        ));
+                    }
+                }
+            }
+        }
+        if self.input.touch_ended {
+            if self.touch_scrolling {
+                self.scroll_target = self.touch_scroll_target;
+                let step = vec2(
+                    if touch_axes[0] { self.input.touch_delta.x } else { 0.0 },
+                    if touch_axes[1] { self.input.touch_delta.y } else { 0.0 },
+                );
+                if step != Vec2::ZERO {
+                    self.input.scroll += step;
+                }
+            }
+            if self.touch_scrolling || self.touch_long_pressed {
+                self.active = None;
+                self.drag = None;
+                self.hovered = None;
+                self.input.released = false;
+                self.input.down = false;
+                if self.touch_scrolling && self.touch_vel.length() > 60.0 {
+                    self.touch_coast = self.touch_vel;
+                    self.repaint = true;
+                } else {
+                    self.touch_scroll_target = [None; 2];
+                }
+            } else {
+                self.touch_scroll_target = [None; 2];
+            }
+            self.touch_scrolling = false;
+            self.touch_drag_widget = false;
+            self.touch_long_pressed = false;
+            self.touch_vel = Vec2::ZERO;
+        }
+        if !self.input.touch_active && self.touch_coast.length() > 12.0 {
+            self.scroll_target = self.touch_scroll_target;
+            if self.dt > 0.0 {
+                let step = self.touch_coast * self.dt;
+                self.input.scroll += step;
+                self.touch_coast = self.touch_coast * (-self.dt * 5.2).exp();
+            }
+            if self.touch_coast.length() <= 12.0 {
+                self.touch_coast = Vec2::ZERO;
+                self.touch_scroll_target = [None; 2];
+            } else {
+                self.repaint = true;
             }
         }
         if self.input.pressed {
@@ -1634,5 +1772,72 @@ mod tests {
         }
         assert_eq!(shown, large);
         assert!(!c.is_morphing(key));
+    }
+
+    #[test]
+    fn touch_tap_clicks_and_touch_drag_scrolls_without_clicking() {
+        let mut c = Context::new();
+        let scroll_id = Id::new("list");
+        let btn_id = Id::new("row");
+        let slider_id = Id::new("slider");
+
+        #[derive(Default)]
+        struct Seen {
+            clicks: usize,
+            scrolled_y: f32,
+            slider_dragged: bool,
+            long_presses: usize,
+        }
+        let mut seen = Seen::default();
+
+        let step = |c: &mut Context, seen: &mut Seen, t: f64, ev: &[Event]| {
+            c.begin_frame(vec2(400.0, 300.0), 1.0, t, ev);
+            let l = c.layer(Id::new("l"), Order::Content);
+            seen.scrolled_y += c.scroll_area_axes(scroll_id, rect(0.0, 0.0, 300.0, 200.0), l, false, true).y;
+            let r = c.interact(btn_id, rect(10.0, 10.0, 180.0, 40.0), Rect::EVERYTHING, l, Sense::Click);
+            if r.clicked {
+                seen.clicks += 1;
+            }
+            if r.secondary_clicked {
+                seen.long_presses += 1;
+            }
+            let s = c.interact(slider_id, rect(10.0, 220.0, 200.0, 24.0), Rect::EVERYTHING, l, Sense::Drag);
+            if s.held && s.delta.x.abs() > 0.0 {
+                seen.slider_dragged = true;
+            }
+            c.end_frame();
+        };
+
+        // Initial layout frame registers hit boxes.
+        step(&mut c, &mut seen, 0.0, &[]);
+
+        // 1. Multi-frame touch tap clicks the button and clears hover afterward.
+        step(&mut c, &mut seen, 0.10, &[Event::TouchStart(1, vec2(50.0, 25.0))]);
+        assert_eq!(seen.clicks, 0);
+        step(&mut c, &mut seen, 0.16, &[Event::TouchEnd(1, vec2(50.0, 25.0))]);
+        assert_eq!(seen.clicks, 1, "touch tap should click button");
+        step(&mut c, &mut seen, 0.18, &[]);
+        assert!(c.input.pointer.is_none(), "hover clears after touch tap");
+
+        // 2. Dragging vertically over a scrollable row scrolls instead of clicking.
+        step(&mut c, &mut seen, 0.30, &[Event::TouchStart(2, vec2(50.0, 30.0))]);
+        step(&mut c, &mut seen, 0.32, &[Event::TouchMove(2, vec2(50.0, 10.0))]);
+        step(&mut c, &mut seen, 0.34, &[Event::TouchMove(2, vec2(50.0, -20.0))]);
+        step(&mut c, &mut seen, 0.36, &[Event::TouchEnd(2, vec2(50.0, -20.0))]);
+        assert_eq!(seen.clicks, 1, "scrolling via touch must not trigger a click");
+        assert!(seen.scrolled_y < -25.0, "expected upward touch drag to emit scroll, got {}", seen.scrolled_y);
+
+        // 3. Dragging a Sense::Drag slider moves the slider directly.
+        step(&mut c, &mut seen, 0.50, &[Event::TouchStart(3, vec2(40.0, 230.0))]);
+        step(&mut c, &mut seen, 0.52, &[Event::TouchMove(3, vec2(90.0, 230.0))]);
+        step(&mut c, &mut seen, 0.54, &[Event::TouchEnd(3, vec2(90.0, 230.0))]);
+        assert!(seen.slider_dragged, "Sense::Drag widgets must drag directly under touch");
+
+        // 4. Holding still for >= 0.50s opens context menu (secondary_clicked) without clicking.
+        step(&mut c, &mut seen, 1.00, &[Event::TouchStart(4, vec2(50.0, 25.0))]);
+        step(&mut c, &mut seen, 1.55, &[]);
+        assert_eq!(seen.long_presses, 1, "long-press should trigger secondary_clicked");
+        step(&mut c, &mut seen, 1.60, &[Event::TouchEnd(4, vec2(50.0, 25.0))]);
+        assert_eq!(seen.clicks, 1, "lifting after long-press must not click");
     }
 }
