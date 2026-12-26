@@ -264,6 +264,7 @@ pub enum Pane {
     Connect,
     AudioOutput,
     Details,
+    Friends,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub enum Transition {

@@ -62,6 +62,8 @@ pub enum Event {
     PictureShared(listening::picture::Shared),
     /// Songs for an extension: its run, its request, and what they are for.
     ExtensionTracks(u64, u64, Vec<Track>, extensions::TrackUse),
+    /// Friend Activity feed entries (or a short error message).
+    Friends(Result<Vec<mystify_core::friends::FriendActivity>, String>),
 }
 #[derive(Clone)]
 pub struct Jobs {
@@ -102,6 +104,15 @@ impl Jobs {
         tokio::spawn(async move {
             let available = mystify_core::dj::available(&j.api).await;
             j.send(Event::DjAccess(available))
+        });
+    }
+    pub fn load_friends(&self) {
+        let j = self.clone();
+        tokio::spawn(async move {
+            let result = mystify_core::friends::load_friend_activity(&j.api)
+                .await
+                .map_err(|e| e.to_string());
+            j.send(Event::Friends(result));
         });
     }
     pub fn artist_year(&self, uri: String, total: u64) {
