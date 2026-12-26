@@ -19,18 +19,18 @@
   <img src="docs/images/home.webp" alt="Mystify Home page in Liquid Glass look">
 </p>
 
-Mystify puts your music, synced lyrics, queue, and listening stats in one native window. Pin your library beside an album, unpin it to auto-hide on hover, resize the right panel to fit your workflow, or switch to the mini-player while you work. The interface renders directly on the GPU in Rust — with no Electron, no Chromium, and fast startup.
+Mystify puts your music, synced lyrics, queue, Friend Activity, and listening stats in one native window. Pin your library beside an album, unpin it to auto-hide on hover, resize the right panel to fit your workflow, or switch to the mini-player while you work. The interface renders directly on the GPU in Rust — with no Electron, no Chromium, and fast startup.
 
-## What's new in 0.6.7
+## What's new in 0.6.8
 
 | Highlight | How it works |
 | --- | --- |
+| **Native Friend Activity** | Open **Listening activity** from the bottom bar's `...` menu (or drag it onto any of the 3 player bar button slots!) to see what friends are playing in real time — polls only while open and links straight to their playlist, album, artist, or profile. |
 | **Touchscreen support** | Tap buttons, rows, and tabs reliably, swipe to scroll with smooth inertial coasting, drag sliders directly, or long-press for context menus. |
 | **Clean Loud normalization & smooth limiter** | Peak-aware normalization across **Quiet**, **Normal**, and **Loud** paired with a zero-latency soft-knee look-ahead limiter prevents bass clipping and pumping at 100% volume. |
 | **Rearrange library & playlists** | Drag and drop playlists or folders in the sidebar (**Custom order**), drop playlists straight into folders, and drag songs up or down inside your own playlists. |
 | **Library filters, Date added & quick search** | Filter **Playlists** by **By you** or **By Spotify**, see the **Date added** column in both layouts, and click the **Search in playlist** button (or press **Ctrl+F**) to filter tracks. |
 | **Drag to queue & queue collections** | Drag any song (or multi-selection) onto the Queue panel or the bottom-bar Queue icon, and use **Add to queue** on any album or playlist. |
-| **Refined middle-mouse autoscroll** | Click or hold the middle mouse button to scroll smoothly with a cursor-following indicator and progressive speed curve. |
 
 See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full changelog.
 
@@ -39,7 +39,7 @@ See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full changelog.
 1. Open [the latest release](https://github.com/Angelydapeely56/Mystify/releases/latest). Download **Mystify-\*-Setup.exe** to install or **Mystify-\*-Portable.exe** to run without installing.
 2. Windows builds are unsigned. In PowerShell, verify the download by comparing its hash with the matching line in **SHA256SUMS.txt** on the release page (discard the file if they differ):
    ```powershell
-   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.6.7-Setup.exe'
+   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.6.8-Setup.exe'
    ```
 3. Run the verified file, sign in with Spotify, and select **This computer** in Devices for local playback. Some features require Spotify Premium.
 
@@ -71,6 +71,7 @@ These controls work when playing on this computer and are supported in both layo
 | What you want to do | How to do it |
 | --- | --- |
 | **Add songs to a playlist or queue fast** | Drag any song (or multi-selection) from anywhere in the app onto a sidebar playlist, **Liked Songs**, the Queue panel, or the bottom-bar Queue icon. |
+| **Check Friend Activity** | Open **Listening activity** from the bottom bar's `...` menu (or drag it onto a player bar button slot) to see what friends are playing and jump to their playlist, album, or artist. |
 | **Rearrange library & playlists** | Drag playlists/folders in the sidebar (**Custom order**) or drag tracks up/down inside your own playlists. |
 | **Find the playing song** | Press **Ctrl+J** or open the queue and select **Find song** to scroll straight to it and highlight its row. |
 | **Filter a long playlist** | Click the **Search in playlist** button or press **Ctrl+F** to filter the view. Starting a match preserves the full playlist in its current sort order. |
