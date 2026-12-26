@@ -575,7 +575,14 @@ impl App for Mystify {
         }
     }
     fn minimized_interval(&self) -> Option<Duration> {
-        Some(Duration::from_millis(if self.desk.as_ref().is_some_and(Desk::remote_ab_active) { 125 } else { 400 }))
+        let ms = if self.desk.as_ref().is_some_and(Desk::remote_ab_active) {
+            125
+        } else if self.desk.as_ref().is_some_and(|d| d.audio.is_playing() || d.audio.audio_loading) {
+            500
+        } else {
+            1500
+        };
+        Some(Duration::from_millis(ms))
     }
     fn minimized_update(&mut self) {
         self.poll_auth();
@@ -845,6 +852,9 @@ impl App for Mystify {
                 && !d.updater.restarting()
         });
         if tray::enabled() && !tray::exiting() && minimize {
+            if let Some(d) = self.desk.as_mut() {
+                d.art.trim_idle(ctx);
+            }
             ctx.hide_window();
             tray::set_visible(false);
             return false;
@@ -882,7 +892,8 @@ fn run_app() -> Result<(), String> {
     user_data::adopt_old_folder();
     let _ = i18n::init_for_launch();
     let rt = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(4)
+        .worker_threads(2)
+        .max_blocking_threads(8)
         .enable_all()
         .build()
         .map_err(|e| e.to_string())?;

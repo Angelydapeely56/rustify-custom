@@ -358,16 +358,20 @@ struct SoftLimiter {
     attack: f32,
     release: f32,
     lookahead_frames: usize,
+    /// Pre-allocated monotonic deque `(frame_idx, frame_peak)` for O(frames) sliding-window max.
+    max_q: Vec<(usize, f32)>,
 }
 
 impl SoftLimiter {
     fn new(fs: f32) -> Self {
         let fs = fs.max(1000.);
+        let lookahead_frames = ((fs * LIMITER_LOOKAHEAD_SECS).round() as usize).clamp(1, 512);
         Self {
             gain: 1.,
             attack: 1. - (-1. / (LIMITER_ATTACK_SECS * fs)).exp(),
             release: 1. - (-1. / (LIMITER_RELEASE_SECS * fs)).exp(),
-            lookahead_frames: ((fs * LIMITER_LOOKAHEAD_SECS).round() as usize).clamp(1, 512),
+            lookahead_frames,
+            max_q: vec![(0, 0.); lookahead_frames + 1],
         }
     }
 
@@ -431,8 +435,8 @@ impl SoftLimiter {
         }
     }
 
-    /// Zero-latency look-ahead limiting over a full audio callback buffer: each frame sees
-    /// peaks up to 5 ms ahead inside the buffer so gain ramps smoothly before transients hit.
+    /// Zero-latency O(frames) look-ahead limiting over a full audio callback buffer: each frame
+    /// sees peaks up to 5 ms ahead inside the buffer via a pre-allocated monotonic max deque.
     fn process_buffer(&mut self, buf: &mut [f32], channels: usize) {
         if channels == 0 || buf.is_empty() {
             return;
@@ -450,12 +454,53 @@ impl SoftLimiter {
                 return;
             }
         }
-        let win = self.lookahead_frames;
+        let win = self.lookahead_frames.min(frames).max(1);
+        let cap = self.max_q.len();
+        let mut head = 0usize;
+        let mut tail = 0usize;
+        let mut count = 0usize;
+        let frame_peak = |buf: &[f32], f: usize| -> f32 {
+            let mut p = 0f32;
+            for &s in &buf[f * channels..(f + 1) * channels] {
+                p = p.max(s.abs());
+            }
+            p
+        };
+        let push = |q: &mut [(usize, f32)],
+                    head: &mut usize,
+                    tail: &mut usize,
+                    count: &mut usize,
+                    idx: usize,
+                    val: f32| {
+            while *count > 0 {
+                let back = (*tail + cap - 1) % cap;
+                if q[back].1 <= val {
+                    *tail = back;
+                    *count -= 1;
+                } else {
+                    break;
+                }
+            }
+            q[*tail] = (idx, val);
+            *tail = (*tail + 1) % cap;
+            *count += 1;
+            let _ = head;
+        };
+        // Prime the initial look-ahead window `[0 .. win)`.
+        for f in 0..win {
+            let p = frame_peak(buf, f);
+            push(&mut self.max_q, &mut head, &mut tail, &mut count, f, p);
+        }
         for i in 0..frames {
-            let end = (i + win).min(frames);
-            let mut ahead = 0f32;
-            for &s in &buf[i * channels..end * channels] {
-                ahead = ahead.max(s.abs());
+            while count > 0 && self.max_q[head].0 < i {
+                head = (head + 1) % cap;
+                count -= 1;
+            }
+            let ahead = if count > 0 { self.max_q[head].1 } else { 0. };
+            let next_f = i + win;
+            if next_f < frames {
+                let p = frame_peak(buf, next_f);
+                push(&mut self.max_q, &mut head, &mut tail, &mut count, next_f, p);
             }
             let frame = &mut buf[i * channels..(i + 1) * channels];
             self.apply_frame(frame, ahead);
