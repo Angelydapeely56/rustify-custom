@@ -21,15 +21,16 @@
 
 Mystify puts your music, synced lyrics, queue, and listening stats in one native window. Pin your library beside an album, unpin it to auto-hide on hover, resize the right panel to fit your workflow, or switch to the mini-player while you work. The interface renders directly on the GPU in Rust — with no Electron, no Chromium, and fast startup.
 
-## What's new in 0.6.4
+## What's new in 0.6.7
 
 | Highlight | How it works |
 | --- | --- |
-| **Drag & drop songs to playlists** | Grab any song — or multi-selected tracks — from Artist pages, Albums, Playlists, Liked Songs, Search, Recently played, song cards, or the Now Playing cover and drop it onto any playlist or **Liked Songs** in the left sidebar. If **Auto-hide sidebar** is on, it slides open automatically while you drag. |
-| **Unavailable songs handled cleanly** | Tracks no longer available on Spotify are greyed out with a `"Song unavailable"` tooltip and blocked from playing or relinking to another song by the same artist, while **Unlike** and `...` options stay usable for cleanup. |
-| **Auto-hide sidebar & resizable panel** | Unpin the left sidebar to give albums more room and hover the left edge to reveal it. Drag the right panel edge to resize Queue, Lyrics, and Details. |
-| **Per-Monitor DPI scaling** | Drag Mystify across monitors with different resolutions or scaling factors (e.g., 4K, 1440p, 1080p) and the window scales proportionally. |
-| **Cleaner queue, search & tracking** | Press **Q** to remove individual tracks, clear a section, or **Clear all** (with **Undo**). Play a single search result with optional Autoplay, and keep Spotify & listening tracker history in sync. |
+| **Touchscreen support** | Tap buttons, rows, and tabs reliably, swipe to scroll with smooth inertial coasting, drag sliders directly, or long-press for context menus. |
+| **Clean Loud normalization & smooth limiter** | Peak-aware normalization across **Quiet**, **Normal**, and **Loud** paired with a zero-latency soft-knee look-ahead limiter prevents bass clipping and pumping at 100% volume. |
+| **Rearrange library & playlists** | Drag and drop playlists or folders in the sidebar (**Custom order**), drop playlists straight into folders, and drag songs up or down inside your own playlists. |
+| **Library filters, Date added & quick search** | Filter **Playlists** by **By you** or **By Spotify**, see the **Date added** column in both layouts, and click the **Search in playlist** button (or press **Ctrl+F**) to filter tracks. |
+| **Drag to queue & queue collections** | Drag any song (or multi-selection) onto the Queue panel or the bottom-bar Queue icon, and use **Add to queue** on any album or playlist. |
+| **Refined middle-mouse autoscroll** | Click or hold the middle mouse button to scroll smoothly with a cursor-following indicator and progressive speed curve. |
 
 See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full changelog.
 
@@ -38,7 +39,7 @@ See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full changelog.
 1. Open [the latest release](https://github.com/Angelydapeely56/Mystify/releases/latest). Download **Mystify-\*-Setup.exe** to install or **Mystify-\*-Portable.exe** to run without installing.
 2. Windows builds are unsigned. In PowerShell, verify the download by comparing its hash with the matching line in **SHA256SUMS.txt** on the release page (discard the file if they differ):
    ```powershell
-   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.6.4-Setup.exe'
+   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.6.7-Setup.exe'
    ```
 3. Run the verified file, sign in with Spotify, and select **This computer** in Devices for local playback. Some features require Spotify Premium.
 
@@ -69,11 +70,12 @@ These controls work when playing on this computer and are supported in both layo
 
 | What you want to do | How to do it |
 | --- | --- |
-| **Add songs to a playlist fast** | Drag any song (or multi-selection) from anywhere in the app onto a playlist or **Liked Songs** in the left sidebar. |
+| **Add songs to a playlist or queue fast** | Drag any song (or multi-selection) from anywhere in the app onto a sidebar playlist, **Liked Songs**, the Queue panel, or the bottom-bar Queue icon. |
+| **Rearrange library & playlists** | Drag playlists/folders in the sidebar (**Custom order**) or drag tracks up/down inside your own playlists. |
 | **Find the playing song** | Press **Ctrl+J** or open the queue and select **Find song** to scroll straight to it and highlight its row. |
-| **Filter a long playlist** | Press **Ctrl+F** to filter the view. Starting a match preserves the full playlist in its current sort order. |
-| **Scroll with middle mouse button** | Press the middle mouse button and move (click to toggle, or hold and drag) to scroll smoothly through playlists, Home, or Settings. |
-| **Queue without interrupting** | Right-click a song and choose **Add to queue**. Press **Q** to see queued count & duration, remove items, clear sections, or **Undo**. |
+| **Filter a long playlist** | Click the **Search in playlist** button or press **Ctrl+F** to filter the view. Starting a match preserves the full playlist in its current sort order. |
+| **Scroll with middle mouse button or touch** | Click or hold the middle mouse button for smooth autoscroll, or swipe on a touchscreen for 1:1 scrolling with inertial coasting (long-press for context menus). |
+| **Queue songs, albums, or playlists** | Drag songs to the queue or choose **Add to queue** on any track, album, or playlist. Press **Q** to see queued count & duration, remove items, clear sections, or **Undo**. |
 | **Play one request** | Right-click a song and choose **Play once**. When it finishes, your previous song resumes where you left off. |
 | **Snooze a song** | Right-click it and choose **Snooze song** for 1, 7, or 30 days. Automatic playback skips it until you choose **Stop snoozing**. |
 | **Undo a mistake** | Press **Ctrl+Z** within 30 seconds of removing a song from a playlist or Liked Songs. |
@@ -82,9 +84,9 @@ These controls work when playing on this computer and are supported in both layo
 
 Hover over **Next** to preview the upcoming track or over the progress bar to scrub with a timestamp preview. Click the track duration on the right to toggle remaining time, scroll over the player bar to adjust volume, and click song titles or album art in **Details** to jump straight to the album or single.
 
-**Window & layout controls.** Mystify remembers your window size and position across restarts, supports **Auto-hide sidebar** (pin/unpin in the header or **Settings**), lets you drag-resize the right side panel, and adapts cleanly across multi-monitor DPI setups.
+**Window & layout controls.** Mystify remembers your window size and position across restarts, supports **Auto-hide sidebar** (pin/unpin in the header or **Settings**), lets you drag-resize the right side panel, supports touchscreens natively, and adapts cleanly across multi-monitor DPI setups.
 
-**Playlist shortcuts.** Playlist headers summarize total duration, artist counts, and duplicates. **Add to playlist** remembers your three most recent destinations and warns you about duplicates. Right-click any artist to pin them to **Favorite artists** on Home.
+**Playlist shortcuts.** Filter **Playlists** in the library by **By you** or **By Spotify**, view the **Date added** column in both layouts, and see unavailable tracks dimmed with **Unlike** still accessible for cleanup. Playlist headers summarize total duration, artist counts, and duplicates. **Add to playlist** remembers your three most recent destinations and warns you about duplicates. Right-click any artist to pin them to **Favorite artists** on Home.
 
 **Playback preferences.** Open **Settings → Audio → Everyday listening**. Mystify remembers shuffle per playlist, starts albums in order, avoids overlapping consecutive album tracks with smart crossfade, supports a final-minute sleep fade and auto-pause on device disconnect, and remembers volume, normalization, and EQ settings per output device.
 
