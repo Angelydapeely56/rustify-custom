@@ -91,12 +91,12 @@ impl Desk {
 
     fn friend_row(&mut self, ui: &mut Ui, idx: usize, friend: &FriendActivity, now_ms: u64) {
         let a = row(ui, 68.);
-        let (r, h) = hit(ui, ("friend-row", idx), a, &friend.user.name);
-        if h > 0.01 {
-            ui.painter().fill(a, 10., Color::white(0.055 * h));
+        let row_hovered = ui.ctx.input.pointer.is_some_and(|p| a.contains(p));
+        if row_hovered {
+            ui.painter().fill(a, 10., Color::white(0.045));
         }
 
-        // Circular avatar on the left (42x42).
+        // Circular avatar on the left (42x42) -> opens friend's profile.
         let avatar_rect = sub(a, 6., 13., 42., 42.);
         let art = if !friend.user.image_url.is_empty() {
             ImageSet {
@@ -110,20 +110,36 @@ impl Desk {
             ImageSet::default()
         };
         self.cover(ui, avatar_rect, &art, true, Icon::User);
+        if !friend.user.uri.is_empty() {
+            let (avatar_r, _) = hit(ui, ("friend-avatar", idx), avatar_rect, &friend.user.name);
+            if avatar_r.clicked() {
+                self.visit(Route::User(friend.user.uri.clone()));
+            }
+        }
 
         let text_x = 58.;
         let right_reserve = 56.;
         let text_w = (a.width() - text_x - right_reserve).max(60.);
 
-        // Line 1: Display name + animated equalizer (now) or relative age.
-        text(
-            ui,
-            sub(a, text_x, 9., text_w, 18.),
-            &friend.user.name,
-            13.2,
-            Weight::Semibold,
-            WHITE,
-        );
+        // Line 1: Display name (-> friend profile) + static equalizer or relative age.
+        let name_w = ui
+            .ctx
+            .measure(&friend.user.name, 13.2, Weight::Semibold)
+            .x
+            .min(text_w)
+            .max(24.);
+        let name_rect = sub(a, text_x, 9., name_w, 18.);
+        let name_color = if !friend.user.uri.is_empty() {
+            let (name_r, name_h) = hit(ui, ("friend-name", idx), name_rect, &friend.user.name);
+            if name_r.clicked() {
+                self.visit(Route::User(friend.user.uri.clone()));
+            }
+            WHITE.lerp(accent_color(), name_h * 0.65)
+        } else {
+            WHITE
+        };
+        text(ui, name_rect, &friend.user.name, 13.2, Weight::Semibold, name_color);
+
         if friend.playing || is_listening_now(friend.timestamp, now_ms) {
             const LEVELS: [f32; 4] = [0.6, 1.0, 0.45, 0.8];
             let base_x = a.right() - 24.;
@@ -149,25 +165,79 @@ impl Desk {
             }
         }
 
-        // Line 2: Track title and artist.
-        let track_line = if friend.track.artist_name.is_empty() {
-            friend.track.name.clone()
-        } else if friend.track.name.is_empty() {
-            friend.track.artist_name.clone()
-        } else {
-            format!("{} • {}", friend.track.name, friend.track.artist_name)
-        };
-        let track_color = muted_color().lerp(WHITE, h);
-        text(
-            ui,
-            sub(a, text_x, 28., (a.width() - text_x - 8.).max(60.), 17.),
-            &track_line,
-            12.,
-            Weight::Regular,
-            track_color,
-        );
+        // Line 2: Track title (-> track/album) • Artist (-> artist).
+        let line2_w = (a.width() - text_x - 8.).max(60.);
+        let has_track = !friend.track.name.is_empty();
+        let has_artist = !friend.track.artist_name.is_empty();
+        let mut cursor_x = text_x;
+        let mut remaining_w = line2_w;
 
-        // Line 3: Context icon + playlist/album/artist name.
+        if has_track {
+            let max_track_w = if has_artist {
+                (line2_w * 0.65).max(40.)
+            } else {
+                line2_w
+            };
+            let track_w = ui
+                .ctx
+                .measure(&friend.track.name, 12., Weight::Regular)
+                .x
+                .min(max_track_w)
+                .max(16.);
+            let track_rect = sub(a, cursor_x, 28., track_w, 17.);
+            let track_route = Route::link(&friend.track.uri)
+                .or_else(|| Route::link(&friend.track.album_uri));
+            let track_color = if let Some(route) = track_route {
+                let (track_r, track_h) = hit(ui, ("friend-track", idx), track_rect, &friend.track.name);
+                if track_r.clicked() {
+                    self.visit(route);
+                }
+                muted_color().lerp(WHITE, track_h)
+            } else {
+                muted_color()
+            };
+            text(ui, track_rect, &friend.track.name, 12., Weight::Regular, track_color);
+            cursor_x += track_w;
+            remaining_w = (line2_w - (cursor_x - text_x)).max(0.);
+        }
+
+        if has_track && has_artist && remaining_w > 18. {
+            let sep = " • ";
+            let sep_w = ui.ctx.measure(sep, 12., Weight::Regular).x;
+            text(ui, sub(a, cursor_x, 28., sep_w, 17.), sep, 12., Weight::Regular, muted_color());
+            cursor_x += sep_w;
+            remaining_w = (remaining_w - sep_w).max(0.);
+        }
+
+        if has_artist && remaining_w > 12. {
+            let artist_w = ui
+                .ctx
+                .measure(&friend.track.artist_name, 12., Weight::Regular)
+                .x
+                .min(remaining_w)
+                .max(12.);
+            let artist_rect = sub(a, cursor_x, 28., artist_w, 17.);
+            let artist_color = if let Some(route) = Route::link(&friend.track.artist_uri) {
+                let (artist_r, artist_h) =
+                    hit(ui, ("friend-artist", idx), artist_rect, &friend.track.artist_name);
+                if artist_r.clicked() {
+                    self.visit(route);
+                }
+                muted_color().lerp(WHITE, artist_h)
+            } else {
+                muted_color()
+            };
+            text(
+                ui,
+                artist_rect,
+                &friend.track.artist_name,
+                12.,
+                Weight::Regular,
+                artist_color,
+            );
+        }
+
+        // Line 3: Context icon + playlist/album/artist name (-> context, except friend's Liked Songs).
         if !friend.context.name.is_empty() {
             let ctx_icon = match friend.context.kind {
                 FriendContextKind::Playlist => Icon::Library,
@@ -175,25 +245,31 @@ impl Desk {
                 FriendContextKind::Artist => Icon::User,
                 FriendContextKind::Other => Icon::Music,
             };
+            let ctx_max_w = (a.width() - text_x - 24.).max(40.);
+            let ctx_w = ui
+                .ctx
+                .measure(&friend.context.name, 11.3, Weight::Regular)
+                .x
+                .min(ctx_max_w)
+                .max(16.);
+            let ctx_rect = sub(a, text_x + 16., 45., ctx_w, 16.);
+            let ctx_route = if friend.context.uri.starts_with("spotify:collection:") {
+                None
+            } else {
+                Route::link(&friend.context.uri)
+            };
+            let ctx_color = if let Some(route) = ctx_route {
+                let (ctx_r, ctx_h) = hit(ui, ("friend-ctx", idx), ctx_rect, &friend.context.name);
+                if ctx_r.clicked() {
+                    self.visit(route);
+                }
+                muted_color().lerp(WHITE, ctx_h)
+            } else {
+                muted_color()
+            };
             ui.painter()
-                .icon(vec2(a.left() + text_x + 6., a.top() + 53.), 12., ctx_icon, muted_color());
-            text(
-                ui,
-                sub(a, text_x + 16., 45., (a.width() - text_x - 24.).max(40.), 16.),
-                &friend.context.name,
-                11.3,
-                Weight::Regular,
-                muted_color(),
-            );
-        }
-
-        // Clicking a friend row opens their context (or user profile if context is empty).
-        if r.clicked() {
-            if let Some(route) = Route::link(&friend.context.uri) {
-                self.visit(route);
-            } else if !friend.user.uri.is_empty() {
-                self.visit(Route::User(friend.user.uri.clone()));
-            }
+                .icon(vec2(a.left() + text_x + 6., a.top() + 53.), 12., ctx_icon, ctx_color);
+            text(ui, ctx_rect, &friend.context.name, 11.3, Weight::Regular, ctx_color);
         }
     }
 }
