@@ -697,6 +697,9 @@ pub struct Extras {
     pub library_width: f32,
     /// Width the listener gave the right side panel (Lyrics / Queue / Details). 0 is the usual one.
     pub inspector_width: f32,
+    /// Fraction of the stage width given to the Cover/Controls column when Lyrics are open. 0 is the default.
+    #[serde(default)]
+    pub stage_split: f32,
     /// Legacy zoom in tens of percentage points relative to 100%.
     pub zoom: i8,
     #[serde(skip_serializing_if = "Option::is_none")]

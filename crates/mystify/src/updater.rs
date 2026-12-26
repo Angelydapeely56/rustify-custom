@@ -1337,25 +1337,89 @@ pub(super) fn update_secondary(ui: &mut Ui, slot: Rect, label: &str) -> bool {
     response.clicked()
 }
 
+fn strip_pr_refs(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(open) = rest.find('(') {
+        if let Some(rel_close) = rest[open + 1..].find(')') {
+            let inside = &rest[open + 1..open + 1 + rel_close];
+            let is_ref = inside.contains('#')
+                && inside
+                    .chars()
+                    .all(|c| c.is_ascii_digit() || matches!(c, '#' | ',' | ' ' | '/'));
+            if is_ref {
+                out.push_str(rest[..open].trim_end());
+                rest = &rest[open + 1 + rel_close + 1..];
+                continue;
+            }
+        }
+        out.push_str(&rest[..open + 1]);
+        rest = &rest[open + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
 fn clean_release_line(line: &str) -> String {
-    line.replace('`', "").replace("**", "").trim().to_owned()
+    let cleaned = line.replace('`', "").replace("**", "");
+    strip_pr_refs(&cleaned).trim().to_owned()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ChangelogLine {
+    text: String,
+    nested: bool,
+}
+
+fn parse_changelog(markdown: &str) -> Vec<ChangelogLine> {
+    let mut out: Vec<ChangelogLine> = Vec::new();
+    let mut skip_nested = false;
+    for raw in markdown.lines().take_while(|line| *line != "## Downloads") {
+        if let Some(rest) = raw.strip_prefix("- ") {
+            skip_nested = !cfg!(windows) && rest.starts_with("Windows:");
+            if skip_nested {
+                continue;
+            }
+            let text = clean_release_line(rest);
+            if !text.is_empty() {
+                out.push(ChangelogLine { text, nested: false });
+            }
+            continue;
+        }
+        let trimmed = raw.trim_start();
+        let indent = raw.len() - trimmed.len();
+        if indent > 0 {
+            if let Some(rest) = trimmed.strip_prefix("- ") {
+                if skip_nested {
+                    continue;
+                }
+                let text = clean_release_line(rest);
+                if !text.is_empty() {
+                    if let Some(prev) = out.last_mut().filter(|p| !p.nested) {
+                        if let Some(head) = prev.text.strip_suffix(':') {
+                            prev.text = head.trim_end().to_owned();
+                        }
+                    }
+                    out.push(ChangelogLine { text, nested: true });
+                }
+            }
+        }
+    }
+    out
 }
 
 // Keep the full in-app changelog available offline, including for manual upgrades.
-fn changelog_items() -> Vec<String> {
-    include_str!("../../../RELEASE_NOTES.md")
-        .lines()
-        .take_while(|line| *line != "## Downloads")
-        .filter_map(|line| line.strip_prefix("- "))
-        .filter(|line| cfg!(windows) || !line.starts_with("Windows:"))
-        .map(clean_release_line)
-        .filter(|line| !line.is_empty())
-        .collect()
+fn changelog_items() -> Vec<ChangelogLine> {
+    parse_changelog(include_str!("../../../RELEASE_NOTES.md"))
 }
 
 #[cfg(test)]
 fn highlights() -> impl Iterator<Item = String> {
-    changelog_items().into_iter().take(3)
+    changelog_items()
+        .into_iter()
+        .filter(|line| !line.nested)
+        .take(3)
+        .map(|line| line.text)
 }
 
 fn pending_news(dir: &Path, current: &str) -> bool {
@@ -1447,8 +1511,8 @@ impl News {
         let mut done = ctx.input.take_key(Key::Escape)
             || ctx.input.take_key(Key::Enter)
             || ctx.input.take_key(Key::Space);
-        let w = (screen.width() - 32.).clamp(340., 580.);
-        let h = (screen.height() - 64.).clamp(380., 540.);
+        let w = (screen.width() - 32.).clamp(340., 620.);
+        let h = (screen.height() - 64.).clamp(380., 580.);
         let panel_rect = Rect::from_center_size(
             screen.center() + vec2(0., 15. * (1. - t)),
             vec2(w, h),
@@ -1477,20 +1541,44 @@ impl News {
                         .id("whats-new-scroll")
                         .fade(8., 18.)
                         .show(ui, |ui| {
-                            ui.spacing = 10.;
-                            let text_w = (ui.available_width() - 40.).max(120.);
-                            let style = TextStyle::new(14.5).weight(Weight::Medium).wrap(text_w);
-                            for line in &items {
-                                let laid = ui.layout_text(line, &style);
-                                let row_h = laid.size.y.max(22.);
-                                let r = row(ui, row_h);
-                                ui.painter().icon(
-                                    vec2(r.left() + 14., r.top() + 10.5),
-                                    16.,
-                                    Icon::Check,
-                                    accent_color(),
-                                );
-                                ui.painter().text(vec2(r.left() + 34., r.top()), &laid, WHITE);
+                            ui.spacing = 6.;
+                            let top_w = (ui.available_width() - 40.).max(120.);
+                            let sub_w = (ui.available_width() - 56.).max(120.);
+                            let top_style = TextStyle::new(14.5).weight(Weight::Semibold).wrap(top_w);
+                            let sub_style = TextStyle::new(13.5).weight(Weight::Regular).wrap(sub_w);
+                            for (idx, line) in items.iter().enumerate() {
+                                if !line.nested && idx > 0 {
+                                    ui.space(6.);
+                                }
+                                if line.nested {
+                                    let laid = ui.layout_text(&line.text, &sub_style);
+                                    let row_h = laid.size.y.max(20.);
+                                    let r = row(ui, row_h);
+                                    ui.painter().fill(
+                                        Rect::from_center_size(
+                                            vec2(r.left() + 34., r.top() + 9.5),
+                                            vec2(4.5, 4.5),
+                                        ),
+                                        Corner::Capsule,
+                                        accent_color().fade(0.75),
+                                    );
+                                    ui.painter().text(
+                                        vec2(r.left() + 46., r.top()),
+                                        &laid,
+                                        WHITE.fade(0.84),
+                                    );
+                                } else {
+                                    let laid = ui.layout_text(&line.text, &top_style);
+                                    let row_h = laid.size.y.max(22.);
+                                    let r = row(ui, row_h);
+                                    ui.painter().icon(
+                                        vec2(r.left() + 14., r.top() + 10.5),
+                                        16.,
+                                        Icon::Check,
+                                        accent_color(),
+                                    );
+                                    ui.painter().text(vec2(r.left() + 34., r.top()), &laid, WHITE);
+                                }
                             }
                             ui.space(4.);
                         });
@@ -1555,7 +1643,34 @@ mod tests {
         assert!((1..=3).contains(&highlights().count()));
         let full = changelog_items();
         assert!(full.len() >= highlights().count());
-        assert!(full.iter().all(|l| !l.contains('`') && !l.contains("**")));
+        assert!(full.iter().all(|l| !l.text.contains('`') && !l.text.contains("**")));
+    }
+
+    #[test]
+    fn changelog_keeps_nested_details_and_cleans_headers() {
+        let md = "\
+# Mystify 0.6.11
+
+## What's new
+
+- **Performance (#35):**
+  - Faster `SoftLimiter` peak scan (~100x faster).
+  - Lower idle GPU wakeups.
+- Single-line **fix** with `code` (#34, #37).
+
+## Downloads
+- Ignored download bullet
+";
+        let items = parse_changelog(md);
+        assert_eq!(
+            items,
+            vec![
+                ChangelogLine { text: "Performance".into(), nested: false },
+                ChangelogLine { text: "Faster SoftLimiter peak scan (~100x faster).".into(), nested: true },
+                ChangelogLine { text: "Lower idle GPU wakeups.".into(), nested: true },
+                ChangelogLine { text: "Single-line fix with code.".into(), nested: false },
+            ]
+        );
     }
 
     #[test]

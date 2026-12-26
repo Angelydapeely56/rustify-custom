@@ -1933,7 +1933,10 @@ impl Desk {
             let token = self.movie.next_token();
             self.movie.meta_task = Some(self.jobs.canvas_meta(uri.to_owned(), token));
         }
-        let visible = panel && (self.v.pane == Pane::Details || self.v.stage.mode == 0);
+        let stage_without_lyrics = self.v.expanded
+            && (self.v.stage.mode == 0
+                || self.audio.now_playing.as_ref().is_none_or(|t| !self.stage_lyrics_ready_or_loading(t)));
+        let visible = panel && (self.v.pane == Pane::Details || stage_without_lyrics);
         if !visible || !self.extra.canvas {
             // Let the closing animation finish and avoid decoding again on a quick reopen.
             if !self.extra.canvas || ctx.time - self.movie.last_visible > 1. {
