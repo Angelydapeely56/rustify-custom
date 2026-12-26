@@ -11,6 +11,20 @@ pub struct Stage {
     pub mode: usize,
     /// Direction the listener skipped in, until the next track arrives.
     requested: i8,
+    /// Live cover-column width while dragging the fullscreen lyrics divider.
+    pull: f32,
+}
+
+/// Computes `(col_width, min_col, max_col)` for the cover/deck column beside lyrics in stage mode.
+fn stage_column_width(w: f32, gap: f32, split: f32) -> (f32, f32, f32) {
+    let min_col = 256.0_f32.min(w * 0.45);
+    let max_col = (w - gap - 280.0).max(min_col);
+    let col = if split > 0. {
+        (w * split).clamp(min_col, max_col)
+    } else {
+        (w * 0.36).clamp(min_col, 420.0_f32.min(max_col))
+    };
+    (col, min_col, max_col)
 }
 pub(crate) fn phase(time: f64, start: f64, duration: f64) -> f32 {
     let x = ((time - start) / duration).clamp(0., 1.) as f32;
@@ -85,9 +99,35 @@ impl Desk {
     }
     pub fn show_mode(&mut self, mode: usize) {
         self.v.stage.mode = mode;
+        if mode == 1 {
+            if let Some(t) = &self.audio.now_playing {
+                let key = Route::Lyrics(t.uri.clone());
+                if t.uri.starts_with("spotify:track:") && self.errors.contains_key(&key) {
+                    self.reload(key);
+                }
+            }
+        }
         if self.v.pane == Pane::Lyrics {
             self.v.pane = Pane::None
         }
+    }
+    /// Whether the currently playing track has loaded lyrics (non-empty) or is still fetching them.
+    pub fn stage_lyrics_ready_or_loading(&self, song: &Track) -> bool {
+        let key = Route::Lyrics(song.uri.clone());
+        if self.loading.contains_key(&key) {
+            return true;
+        }
+        matches!(
+            self.pages.get(&key).map(AsRef::as_ref),
+            Some(Page::Lyrics(l)) if l.lines.iter().any(|line| !line.words.trim().is_empty())
+        )
+    }
+    fn stage_has_lyrics(&mut self, song: &Track) -> bool {
+        let key = Route::Lyrics(song.uri.clone());
+        if song.uri.starts_with("spotify:track:") {
+            self.ensure(&key);
+        }
+        self.stage_lyrics_ready_or_loading(song)
     }
     pub fn track_transition(&mut self, ctx: &Context, next: &PlayerState) {
         if let Some(media) = &self.media {
@@ -494,10 +534,12 @@ impl Desk {
             self.connect_transfer(ui.ctx, &from, &to, paused);
         }
     }
-    /// The big player: cover with its title and controls right beside it. Mode 1 adds the lyrics.
+    /// The big player: cover with its title and controls right beside it. Mode 1 adds the lyrics
+    /// (and centers & enlarges the cover automatically when the current track has no lyrics).
     pub fn stage(&mut self, ctx: &mut Context, area: Rect, t: f32) {
         let playing = self.audio.now_playing.clone();
-        let words = self.v.stage.mode == 1 && playing.is_some();
+        let words = self.v.stage.mode == 1
+            && playing.as_ref().is_some_and(|track| self.stage_has_lyrics(track));
         region(ctx, "stage", area.translate(vec2(0., 12. * (1. - t))), |ui| {
             ui.opacity = t;
             let a = ui.available();
@@ -520,17 +562,80 @@ impl Desk {
                 if let Some(t) = &playing {
                     self.verse(ui, sub(b, 0., 0., w, h - DECK - 16.), t, self.audio.position_ms, false)
                 }
-            } else if words || w < 560. {
-                let col = if words { (w * 0.36).clamp(256., 400.) } else { w };
-                let z = col.min(h - DECK - 24.).max(80.);
-                let top = (h - z - 24. - DECK) * 0.5;
-                self.stage_art(ui, sub(b, if words { 0. } else { (col - z) * 0.5 }, top, z, z));
-                self.deck(ui, sub(b, 0., top + z + 8., col, DECK));
-                if let (Some(t), true) = (&playing, words) {
-                    self.verse(ui, sub(b, col + gap, 0., w - col - gap, h), t, self.audio.position_ms, w >= 760.)
+            } else if words {
+                let (mut col, min_col, max_col) = stage_column_width(w, gap, self.extra.stage_split);
+                if max_col > min_col + 1. {
+                    let edge_w = gap.clamp(16., 32.);
+                    let edge = rect(b.left() + col + (gap - edge_w) * 0.5, b.top(), edge_w, h);
+                    let id = ui.make_id("stage-lyrics-edge");
+                    let r = ui.ctx.interact(id, edge, ui.clip, ui.layer, Sense::Drag);
+                    let mut reset = ui.ctx.input.double_clicked && r.hovered;
+                    let mut to = ui.ctx.take_access_number(id).map(|v| v as f32);
+                    if r.pressed {
+                        self.v.stage.pull = col;
+                    } else if r.held && r.delta.x != 0. {
+                        self.v.stage.pull += r.delta.x;
+                        to = Some(self.v.stage.pull);
+                    }
+                    if r.focused {
+                        if ui.ctx.input.take_key(Key::Right) {
+                            to = Some(col + 24.);
+                        } else if ui.ctx.input.take_key(Key::Left) {
+                            to = Some(col - 24.);
+                        } else if ui.ctx.input.take_key(Key::Enter) || ui.ctx.input.take_key(Key::Space) {
+                            reset = true;
+                        }
+                    }
+                    if reset {
+                        self.extra.stage_split = 0.;
+                        col = stage_column_width(w, gap, 0.).0;
+                        self.save();
+                    } else if let Some(next) = to {
+                        let clamped = next.clamp(min_col, max_col);
+                        col = clamped;
+                        self.extra.stage_split = (clamped / w.max(1.)).clamp(0.15, 0.85);
+                        if !r.held {
+                            self.save();
+                        }
+                    }
+                    if r.released {
+                        self.save();
+                    }
+                    if r.hovered || r.held {
+                        ui.ctx.cursor = rust_glass::context::Cursor::ResizeHorizontal;
+                    }
+                    let hover = ui.ctx.animate_bool(id.with("hover"), r.hovered || r.held, Tuning::SNAP).clamp(0., 1.);
+                    let line_h = (h * 0.24).clamp(48., 160.);
+                    let line = Rect::from_center_size(
+                        vec2(b.left() + col + gap * 0.5, b.center().y),
+                        vec2(3. + hover, line_h),
+                    );
+                    ui.painter().fill(line, Corner::Capsule, Color::white(0.08 + 0.30 * hover));
+                    ui.focus_ring(id, line, 5.);
+                    if let Some(n) = ui.access(id, rust_glass::accessibility::Role::Slider, edge) {
+                        n.label(tr("Side panel width")).numeric(col.into(), min_col.into(), max_col.into(), None);
+                    }
+                    ui.ctx.focusable(id);
                 }
+                let z = col.min(h - DECK - 24.).max(80.);
+                let top = ((h - z - 24. - DECK) * 0.5).max(0.);
+                let art_x = (col - z) * 0.5;
+                let deck_w = col.min(z.max(420.));
+                let deck_x = (col - deck_w) * 0.5;
+                self.stage_art(ui, sub(b, art_x, top, z, z));
+                self.deck(ui, sub(b, deck_x, top + z + 8., deck_w, DECK));
+                if let Some(t) = &playing {
+                    let lyrics_w = (w - col - gap).max(1.);
+                    self.verse(ui, sub(b, col + gap, 0., lyrics_w, h), t, self.audio.position_ms, w >= 760.)
+                }
+            } else if w < 560. {
+                let z = w.min(h - DECK - 24.).max(80.);
+                let top = ((h - z - 24. - DECK) * 0.5).max(0.);
+                self.stage_art(ui, sub(b, (w - z) * 0.5, top, z, z));
+                self.deck(ui, sub(b, 0., top + z + 8., w, DECK));
             } else {
-                let z = (w * 0.46).min(h - 24.).min(640.);
+                let max_z = if self.v.fullscreen { 720. } else { 640. };
+                let z = (w * 0.48).min(h - 24.).min(max_z);
                 let deck = (w - z - gap).min(440.);
                 let x = (w - z - gap - deck) * 0.5;
                 self.stage_art(ui, sub(b, x, (h - z) * 0.5, z, z));
@@ -760,5 +865,28 @@ impl Desk {
                 self.open_credits(ui.ctx, song.clone())
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stage_split_allows_larger_cover_and_smaller_lyrics() {
+        let (default_col, min_col, max_col) = stage_column_width(1800., 48., 0.);
+        assert_eq!(default_col, 420.);
+        assert_eq!(min_col, 256.);
+        assert_eq!(max_col, 1800. - 48. - 280.);
+
+        let (wider_col, _, _) = stage_column_width(1800., 48., 0.55);
+        assert!((wider_col - 990.).abs() < 0.01);
+        assert!(wider_col > default_col);
+
+        let (clamped_max, _, _) = stage_column_width(1800., 48., 0.99);
+        assert_eq!(clamped_max, max_col);
+
+        let (clamped_min, _, _) = stage_column_width(1800., 48., 0.05);
+        assert_eq!(clamped_min, min_col);
     }
 }

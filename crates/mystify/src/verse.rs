@@ -285,9 +285,9 @@ impl Desk {
         // Black text needs a cover that is bright enough, and the big player is dark at the bottom.
         let dark = self.v.expanded || self.cover_color(Some((&song.art, song.color))).luma() < 0.36;
         let size = if flat {
-            (width * 0.034).clamp(24., 48.)
+            (width * 0.034).clamp(18., 48.)
         } else if big {
-            (width * 0.045).clamp(29., 64.)
+            (width * 0.045).clamp(20., 64.)
         } else {
             20.
         } * lyric_scale(self.extra.lyric_size);
