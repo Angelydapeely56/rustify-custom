@@ -156,6 +156,10 @@ Run the test suite from the repository root:
 cargo test --locked -p rust-glass -p mystify -p mystify-player -p mystify-audio
 ```
 
+### Android
+
+The Android app has the same look. You only use Mystify; the Spotify app has to be installed and signed in, and Mystify starts it in the background to play the songs. Choosing a certain song needs Spotify Premium. Music files on the phone play in Mystify itself. It runs on Android 8 and later, and there is no download yet. [How to build it](docs/app.md#build-the-android-app)
+
 ---
 
 ## Feedback and contributions

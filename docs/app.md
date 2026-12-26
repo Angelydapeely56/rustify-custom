@@ -15,7 +15,34 @@ don't put work into something that doesn't fit.
 | `crates/mystify-player` | The queue and playback |
 | `crates/mystify-audio` | Sound: decoding, equalizer, crossfade |
 | `crates/mystify-proto` | Spotify's message formats |
+| `crates/mystify-mobile` | What the Android app uses from `mystify-core`, and the remote control for Spotify |
+| `android` | The Android app: its pages, and how it wakes Spotify |
 | `vendor/rust-glass` | The library that draws the interface |
+
+## Build the Android app
+
+You need Rust, a JDK (17 or later) and the Android SDK with its NDK 27.2.12479018. `ANDROID_HOME` has
+to point to the SDK.
+
+```bash
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+cargo install cargo-ndk
+cd android
+./gradlew :app:assembleRelease
+```
+
+The APK is in `android/app/build/outputs/apk/release`. Android only installs an update that was signed
+with the same key as before. To use your own key, set `MYSTIFY_KEYSTORE`, `MYSTIFY_KEYSTORE_PASSWORD`,
+`MYSTIFY_KEY_ALIAS` and `MYSTIFY_KEY_PASSWORD`. Without them the build uses the debug key of your computer.
+
+The tests also take a picture of every page and put them in `android/app/build/screens`:
+
+```bash
+cargo test --locked -p mystify-mobile
+cd android && ./gradlew :app:testDebugUnitTest -Pmystify.abis=x86_64
+```
+
+The app does not contain the part that decodes songs from Spotify. Spotify's own app plays them.
 
 ## Fix or improve a translation
 
