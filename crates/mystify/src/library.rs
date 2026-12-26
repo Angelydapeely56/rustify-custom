@@ -304,6 +304,19 @@ impl Desk {
         }
         rx -= 34.;
         if rx >= 74. {
+            if icon(
+                ui,
+                "friends-toggle",
+                sub(a, rx, 13., 34., 34.),
+                Icon::User,
+                tr("Listening activity"),
+                self.v.pane == Pane::Friends,
+            ) {
+                self.flip(Pane::Friends);
+            }
+            rx -= 34.;
+        }
+        if rx >= 74. {
             let tip = if self.extra.auto_hide_sidebar {
                 tr("Pin sidebar")
             } else {
@@ -713,6 +726,17 @@ impl Desk {
         let places = self.places().into_iter().chain([all, ext]);
         let mut y = 16.;
         self.me(ui, sub(a, a.width() * 0.5 - 15., y, 30., 30.));
+        if icon(
+            ui,
+            "friends-toggle-rail",
+            sub(a, a.width() * 0.5 - 17., y + 34., 34., 34.),
+            Icon::User,
+            tr("Listening activity"),
+            self.v.pane == Pane::Friends,
+        ) {
+            self.flip(Pane::Friends);
+        }
+        y += 36.;
         if history {
             self.history_buttons(ui, sub(a, a.width() * 0.5 - 28., y + 34., 56., 30.));
             y += 70.;
