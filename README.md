@@ -52,7 +52,7 @@ See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full changelog.
 
 **Upgrading from an earlier Stopify build?** Mystify automatically hands off to/from previous `Stopify.exe` instances and migrates your existing profile to `%LOCALAPPDATA%\mystify` on first launch if that folder is free. Installed and portable builds share that profile.
 
-**On Linux or macOS?** Official builds are Windows-only for now — see [Platform support & running on Linux](#linux-build-from-source).
+**On Linux or macOS?** Official builds are Windows-only for now — see [Platform support & running on Linux](#linux-build-from-source) or [building on macOS](#macos-build-from-source).
 
 ## Make it yours
 
@@ -191,6 +191,25 @@ cargo build --locked --release -p mystify
 ```
 
 Or run directly with `cargo run --locked --release -p mystify`. If you run into rendering issues on Wayland/X11 or NVIDIA, check that Vulkan is working (`vulkaninfo`) or try launching with `WINIT_UNIX_BACKEND=x11`.
+
+### macOS (build from source)
+
+macOS builds are **experimental**. Version 0.6.11 was [tested on one Apple Silicon Mac](https://github.com/Angelydapeely56/Mystify/issues/41), where sign-in and local playback worked. Intel Macs are untested. You'll need [Rust](https://rustup.rs) (1.90+) and the Xcode command line tools:
+
+```bash
+xcode-select --install
+```
+
+Then clone, build, and run:
+
+```bash
+git clone https://github.com/Angelydapeely56/Mystify.git
+cd Mystify
+cargo build --locked --release -p mystify
+./target/release/Mystify
+```
+
+Releases don't include a macOS download, so the in-app updater can't update these builds. To update, run `git pull` and build again.
 
 ### Run tests
 
