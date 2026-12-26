@@ -81,6 +81,7 @@ impl Episode {
             disc_number: 0,
             playcount: None,
             added_at: String::new(),
+            #[cfg(feature = "playback")]
             narration: None,
         }
     }

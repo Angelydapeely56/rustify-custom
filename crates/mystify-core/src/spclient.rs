@@ -1,6 +1,10 @@
+#![cfg_attr(not(feature = "playback"), allow(dead_code, unused_imports))]
+
+#[cfg(feature = "playback")]
 use crate::cache::AudioCache;
 use crate::client::ApiClient;
 use crate::error::SpotifyError;
+#[cfg(feature = "playback")]
 use crate::playplay::{PlayPlayEngine, PLAYPLAY_TOKEN, PLAYPLAY_VERSION};
 use crate::util::{now_ms, percent_encode};
 use crate::proto::{
@@ -9,6 +13,7 @@ use crate::proto::{
 use serde_json::Value;
 use mystify_proto::endpoints::*;
 use mystify_proto::{DESKTOP_VERSION, USER_AGENT as DESKTOP_USER_AGENT};
+#[cfg(feature = "playback")]
 use mystify_audio::{GrowingAudio, Loudness};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -16,7 +21,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 const CLIENT_ID: &str = "65b708073fc0480ea92a077233ca87bd";
+#[cfg(feature = "playback")]
 const PLAYPLAY_APP_VERSION: &str = "130800620";
+#[cfg(feature = "playback")]
 const PLAYPLAY_USER_AGENT: &str = "Spotify/130800620 Linux/0 (PC desktop)";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -143,6 +150,7 @@ pub fn audio_quality() -> AudioQuality {
     AudioQuality::from_repr(AUDIO_QUALITY.load(Ordering::Relaxed))
 }
 
+#[cfg(feature = "playback")]
 pub fn set_audio_quality(quality: AudioQuality) {
     let previous = AUDIO_QUALITY.swap(quality as u8, Ordering::Relaxed);
     if previous != quality as u8 {
@@ -152,6 +160,7 @@ pub fn set_audio_quality(quality: AudioQuality) {
     }
 }
 
+#[cfg(feature = "playback")]
 #[derive(Debug, Clone)]
 pub struct AudioFileEntry {
     pub file_id: String,
@@ -168,6 +177,7 @@ pub struct AutoplayContext {
     pub tracks: Vec<String>,
 }
 
+#[cfg(feature = "playback")]
 struct MemoryAudio {
     uri: String,
     format: u32,
@@ -179,10 +189,13 @@ struct MemoryAudio {
 pub struct SpClient {
     api: ApiClient,
     /// Overrides the global streaming quality for this client (downloads).
+    #[cfg(feature = "playback")]
     quality: Option<AudioQuality>,
 }
 
+#[cfg(feature = "playback")]
 const MEMORY_CACHE_ENTRIES: usize = 3;
+#[cfg(feature = "playback")]
 const MEMORY_CACHE_MAX_BYTES: u64 = 12 * 1024 * 1024;
 
 // These caches are process-wide so the playback engine and background
@@ -194,12 +207,14 @@ fn shared_client_token() -> &'static Mutex<Option<(String, Instant)>> {
     CACHE.get_or_init(|| Mutex::new(None))
 }
 
+#[cfg(feature = "playback")]
 fn shared_format_access() -> &'static Mutex<FormatAccess> {
     static CACHE: OnceLock<Mutex<FormatAccess>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(FormatAccess::default()))
 }
 
 /// Forgets which formats the account may play. Needed when the account changes.
+#[cfg(feature = "playback")]
 pub fn reset_format_access() {
     if let Ok(mut access) = shared_format_access().lock() {
         *access = FormatAccess::default();
@@ -208,6 +223,7 @@ pub fn reset_format_access() {
 
 /// How long a format the account was refused is tried last. Short enough to
 /// notice a new subscription without a restart.
+#[cfg(feature = "playback")]
 const REFUSAL_TTL: Duration = Duration::from_secs(60 * 60);
 
 /// Which audio formats Spotify licenses to the signed-in account.
@@ -215,12 +231,14 @@ const REFUSAL_TTL: Duration = Duration::from_secs(60 * 60);
 /// Free accounts get 403 for the better ones. Asking for those first on every
 /// track wastes round trips, but the format of the last track says nothing
 /// about the next one, so only refusals are remembered.
+#[cfg(feature = "playback")]
 #[derive(Default)]
 struct FormatAccess {
     granted: HashSet<u32>,
     refused: HashMap<u32, Instant>,
 }
 
+#[cfg(feature = "playback")]
 impl FormatAccess {
     /// Best format first, refused formats at the end.
     fn order(&self, quality: AudioQuality, files: Vec<AudioFileEntry>) -> Vec<AudioFileEntry> {
@@ -252,32 +270,39 @@ impl FormatAccess {
 }
 
 /// Encrypted bytes on their way from the download to the decryption thread.
+#[cfg(feature = "playback")]
 enum Chunk {
     Data(Vec<u8>),
     End,
 }
 
+#[cfg(feature = "playback")]
 type Chunks = tokio::sync::mpsc::UnboundedReceiver<Chunk>;
 
 /// Ends the readers of a download that is dropped halfway.
+#[cfg(feature = "playback")]
 struct FailOnDrop(Arc<GrowingAudio>);
 
+#[cfg(feature = "playback")]
 impl Drop for FailOnDrop {
     fn drop(&mut self) {
         self.0.fail("download cancelled");
     }
 }
 
+#[cfg(feature = "playback")]
 fn known_loudness() -> &'static Mutex<HashMap<String, Loudness>> {
     static KNOWN: OnceLock<Mutex<HashMap<String, Loudness>>> = OnceLock::new();
     KNOWN.get_or_init(Default::default)
 }
 
 /// How loud a song is, once its files were looked up or it was measured.
+#[cfg(feature = "playback")]
 pub fn loudness(uri: &str) -> Option<Loudness> {
     known_loudness().lock().ok()?.get(uri).copied()
 }
 
+#[cfg(feature = "playback")]
 pub fn remember_loudness(uri: &str, loudness: Loudness) {
     if let Ok(mut known) = known_loudness().lock() {
         known.insert(uri.into(), loudness);
@@ -285,6 +310,7 @@ pub fn remember_loudness(uri: &str, loudness: Loudness) {
 }
 
 /// Spotify's own measurement of a song: loudness in dB, then the true peak in dB.
+#[cfg(feature = "playback")]
 fn parse_loudness(raw: &[u8]) -> Option<Loudness> {
     let fields = parse_fields(raw).ok()?;
     let float = |num| {
@@ -295,11 +321,13 @@ fn parse_loudness(raw: &[u8]) -> Option<Loudness> {
     Loudness::new(lufs, 10f32.powf(float(2).unwrap_or(0.) / 20.)).filter(|_| lufs < 0.)
 }
 
+#[cfg(feature = "playback")]
 fn engine_error(e: impl std::fmt::Display) -> SpotifyError {
     SpotifyError::Io(std::io::Error::other(e.to_string()))
 }
 
 /// Decrypts a download as it arrives.
+#[cfg(feature = "playback")]
 fn decrypt_into(
     mut engine: PlayPlayEngine,
     license: &[u8],
@@ -361,11 +389,13 @@ fn decrypt_into(
     Ok(())
 }
 
+#[cfg(feature = "playback")]
 fn shared_license_cooldown() -> &'static Mutex<Option<Instant>> {
     static CACHE: OnceLock<Mutex<Option<Instant>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(None))
 }
 
+#[cfg(feature = "playback")]
 fn shared_memory_cache() -> &'static Mutex<VecDeque<MemoryAudio>> {
     static CACHE: OnceLock<Mutex<VecDeque<MemoryAudio>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(VecDeque::new()))
@@ -373,6 +403,7 @@ fn shared_memory_cache() -> &'static Mutex<VecDeque<MemoryAudio>> {
 
 // One PlayPlay VM copy at a time keeps background fetches from stacking
 // several large decryption memory images.
+#[cfg(feature = "playback")]
 fn shared_playplay() -> &'static Mutex<()> {
     static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
     LOCK.get_or_init(|| Mutex::new(()))
@@ -380,15 +411,21 @@ fn shared_playplay() -> &'static Mutex<()> {
 
 impl SpClient {
     pub fn new(api: ApiClient) -> Self {
-        Self { api, quality: None }
+        Self {
+            api,
+            #[cfg(feature = "playback")]
+            quality: None,
+        }
     }
 
     /// Uses an explicit quality tier instead of the listener's streaming setting.
+    #[cfg(feature = "playback")]
     pub fn with_quality(mut self, quality: AudioQuality) -> Self {
         self.quality = Some(quality);
         self
     }
 
+    #[cfg(feature = "playback")]
     fn chosen_quality(&self) -> AudioQuality {
         self.quality.unwrap_or_else(audio_quality)
     }
@@ -397,6 +434,7 @@ impl SpClient {
         &self.api
     }
 
+    #[cfg(feature = "playback")]
     fn license_cooldown_remaining(&self) -> Option<Duration> {
         let guard = shared_license_cooldown().lock().ok()?;
         let until = (*guard)?;
@@ -404,6 +442,7 @@ impl SpClient {
         (until > now).then(|| until - now)
     }
 
+    #[cfg(feature = "playback")]
     fn license_rate_limited(&self) -> SpotifyError {
         if let Ok(mut guard) = shared_license_cooldown().lock() {
             *guard = Some(Instant::now() + Duration::from_secs(60));
@@ -414,6 +453,7 @@ impl SpClient {
         }
     }
 
+    #[cfg(feature = "playback")]
     fn memory_get(&self, uri: &str) -> Option<(u32, Arc<GrowingAudio>)> {
         let mut guard = shared_memory_cache().lock().ok()?;
         let pos = guard.iter().position(|m| m.uri == uri)?;
@@ -423,6 +463,7 @@ impl SpClient {
         Some(out)
     }
 
+    #[cfg(feature = "playback")]
     fn memory_put(&self, uri: &str, format: u32, audio: &Arc<GrowingAudio>) {
         let bytes = audio.len();
         if !(64..=MEMORY_CACHE_MAX_BYTES).contains(&bytes) {
@@ -588,6 +629,7 @@ impl SpClient {
     }
 
     /// `[verified]` GET storage-resolve for a concrete audio format and file id.
+    #[cfg(feature = "playback")]
     pub async fn storage_resolve_audio_format(
         &self,
         format: u32,
@@ -600,6 +642,7 @@ impl SpClient {
     }
 
     /// Resolve and download an encrypted audio object from the CDN.
+    #[cfg(feature = "playback")]
     pub async fn download_audio_interactive(
         &self,
         format: u32,
@@ -637,6 +680,7 @@ impl SpClient {
     }
 
     /// Resolves an encrypted audio object and passes it on as it arrives.
+    #[cfg(feature = "playback")]
     async fn download_audio(
         &self,
         file: &AudioFileEntry,
@@ -660,6 +704,7 @@ impl SpClient {
 
     /// Tries every address, then a few of them again, always continuing where
     /// the last attempt broke off.
+    #[cfg(feature = "playback")]
     async fn download_from(
         &self,
         urls: &[&str],
@@ -787,6 +832,7 @@ impl SpClient {
         Ok(token)
     }
 
+    #[cfg(feature = "playback")]
     fn invalidate_client_token(&self) {
         if let Ok(mut guard) = shared_client_token().lock() {
             *guard = None;
@@ -816,12 +862,14 @@ impl SpClient {
             .await
     }
 
+    #[cfg(feature = "playback")]
     async fn alternative_tracks(&self, track_uri: &str) -> Result<Vec<String>, SpotifyError> {
         let raw = self.extended_metadata(&[track_uri], 10).await?;
         parse_alternatives(extension_value(&raw)?)
     }
 
     /// Fetch extended-metadata audio file entries (Ogg/FLAC/AAC formats).
+    #[cfg(feature = "playback")]
     pub async fn audio_files_for_track(
         &self,
         track_uri: &str,
@@ -864,6 +912,7 @@ impl SpClient {
     }
 
     /// `[verified]` POST /playplay/v1/key/{file_id} -> 24-byte raw response.
+    #[cfg(feature = "playback")]
     pub async fn playplay_license(
         &self,
         file_id_hex: &str,
@@ -905,6 +954,7 @@ impl SpClient {
     /// PlayPlay license (Ogg 320 -> 160 -> 96 fallback) -> CDN -> decrypt.
     /// Withdrawn or replaced releases that refuse every format fall back to
     /// Spotify's alternative track versions from extended metadata.
+    #[cfg(feature = "playback")]
     pub async fn fetch_decrypted_ogg(
         &self,
         track_uri: &str,
@@ -923,6 +973,7 @@ impl SpClient {
         Err(refused)
     }
 
+    #[cfg(feature = "playback")]
     async fn fetch_release(
         &self,
         track_uri: &str,
@@ -1046,6 +1097,7 @@ impl SpClient {
     }
 
     /// Fetches what the first track of a session would otherwise wait for.
+    #[cfg(feature = "playback")]
     pub async fn warm_up(&self) {
         let _ = tokio::join!(
             self.client_token_cached(),
@@ -1060,6 +1112,7 @@ impl SpClient {
     /// `ready` gets the audio as soon as its format is settled, so it can be
     /// played while the rest arrives. The call returns once everything has been
     /// downloaded and stored in `cache`.
+    #[cfg(feature = "playback")]
     pub async fn stream_audio<R: FnOnce(u32, Arc<GrowingAudio>)>(
         &self,
         track_uri: &str,
@@ -1073,6 +1126,7 @@ impl SpClient {
     /// Like [`Self::stream_audio`], but stores the result under `cache_uri`.
     /// The player resolves relinked tracks before fetching and wants the file
     /// under the track that was asked for.
+    #[cfg(feature = "playback")]
     pub async fn stream_audio_under<R: FnOnce(u32, Arc<GrowingAudio>)>(
         &self,
         track_uri: &str,
@@ -1105,6 +1159,7 @@ impl SpClient {
         Err(refused)
     }
 
+    #[cfg(feature = "playback")]
     async fn stream_release<R: FnOnce(u32, Arc<GrowingAudio>)>(
         &self,
         track_uri: &str,
@@ -1240,6 +1295,7 @@ impl SpClient {
     }
 
     /// Keep a small shared fallback for callers without a writable disk cache.
+    #[cfg(feature = "playback")]
     pub async fn fetch_decrypted_ogg_cached(
         &self,
         track_uri: &str,
@@ -1280,6 +1336,7 @@ impl SpClient {
     }
 }
 
+#[cfg(feature = "playback")]
 fn is_forbidden(e: &SpotifyError) -> bool {
     matches!(e, SpotifyError::Status { status: 403, .. })
 }
@@ -1304,6 +1361,7 @@ fn extension_value(raw: &[u8]) -> Result<&[u8], SpotifyError> {
     Ok(value)
 }
 
+#[cfg(feature = "playback")]
 fn parse_alternatives(track: &[u8]) -> Result<Vec<String>, SpotifyError> {
     let mut out = Vec::new();
     for field in parse_fields(track)? {
@@ -1317,6 +1375,7 @@ fn parse_alternatives(track: &[u8]) -> Result<Vec<String>, SpotifyError> {
     Ok(out)
 }
 
+#[cfg(feature = "playback")]
 fn track_uri_from_gid(gid: &[u8]) -> Option<String> {
     const DIGITS: &[u8; 62] = b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
     let mut n = u128::from_be_bytes(gid.try_into().ok()?);
@@ -1413,7 +1472,7 @@ pub fn parse_autoplay_context(raw: &[u8]) -> Result<AutoplayContext, SpotifyErro
     Ok(AutoplayContext { uri, title, tracks })
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "playback"))]
 mod tests {
     use super::*;
 

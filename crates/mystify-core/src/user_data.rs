@@ -14,8 +14,19 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
 
+static HOME: OnceLock<PathBuf> = OnceLock::new();
+
+/// Keeps all data below `base`, for systems that tell an app its folder only while it runs.
+/// Call it before anything reads [`data_dir`]; later calls change nothing.
+pub fn set_data_home(base: PathBuf) {
+    let _ = HOME.set(base);
+}
+
 /// The folder of the app where the system keeps such folders.
 fn system_dir(name: &str) -> PathBuf {
+    if let Some(base) = HOME.get() {
+        return base.join(name);
+    }
     #[cfg(windows)]
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
     #[cfg(target_os = "macos")]

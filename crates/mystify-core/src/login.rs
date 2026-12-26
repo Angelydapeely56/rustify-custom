@@ -15,6 +15,10 @@ use std::time::Duration;
 mod dpapi;
 #[cfg(target_os = "macos")]
 mod keychain;
+#[cfg(any(target_os = "android", test))]
+mod sealed;
+#[cfg(target_os = "android")]
+pub use sealed::set_storage_key;
 
 const CLIENT_ID: &str = "65b708073fc0480ea92a077233ca87bd";
 const DEVICE_AUTHORIZE_URL: &str = "https://accounts.spotify.com/oauth2/device/authorize";
@@ -97,7 +101,9 @@ pub(crate) fn read_private<T: DeserializeOwned>(path: &Path) -> Result<(T, bool)
     return dpapi::decode(bytes);
     #[cfg(target_os = "macos")]
     return keychain::decode(bytes);
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(target_os = "android")]
+    return sealed::decode(sealed::key()?, bytes).map(|v| (v, false));
+    #[cfg(not(any(windows, target_os = "macos", target_os = "android")))]
     Ok((serde_json::from_slice(&bytes)?, false))
 }
 
@@ -117,7 +123,9 @@ pub(crate) fn write_private(path: &Path, value: &impl Serialize) -> Result<(), S
     let data = dpapi::encode(value)?;
     #[cfg(target_os = "macos")]
     let data = keychain::encode(value)?;
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(target_os = "android")]
+    let data = sealed::encode(sealed::key()?, value)?;
+    #[cfg(not(any(windows, target_os = "macos", target_os = "android")))]
     let data = serde_json::to_vec_pretty(value)?;
     let tmp = path.with_extension("json.tmp");
     #[cfg(unix)]

@@ -88,6 +88,7 @@ pub struct Track {
     /// collection (empty when the loader has no such metadata).
     #[serde(default)]
     pub added_at: String,
+    #[cfg(feature = "playback")]
     #[serde(skip)]
     pub narration: Option<crate::dj::Clip>,
 }
@@ -721,6 +722,7 @@ pub fn parse_track(v: &Value, fallback_uri: &str) -> Track {
         disc_number,
         playcount,
         added_at: String::new(),
+        #[cfg(feature = "playback")]
         narration: None,
     }
 }

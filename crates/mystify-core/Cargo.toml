@@ -4,9 +4,16 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+default = ["playback", "desktop-net"]
+# Fetching, decrypting and decoding songs. Off in the Android app, which only controls Spotify.
+playback = ["dep:mystify-audio"]
+# The TLS library and proxy settings of the system. Without it, choose a `rustls-tls` of reqwest.
+desktop-net = ["reqwest/default"]
+
 [dependencies]
 mystify-proto = { path = "../mystify-proto" }
-mystify-audio = { path = "../mystify-audio" }
+mystify-audio = { path = "../mystify-audio", optional = true }
 serde.workspace = true
 serde_json.workspace = true
 quick-xml = "0.41"
