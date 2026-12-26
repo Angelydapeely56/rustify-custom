@@ -60,6 +60,11 @@ impl Gpu {
         // while it is focused and updating. Compose through DirectComposition
         // instead. WGPU_DX12_PRESENTATION_SYSTEM can still override it.
         desc.backend_options.dx12.presentation_system = wgpu::Dx12SwapchainKind::DxgiFromVisual;
+        // The default loads any dxcompiler.dll found on PATH, and a copy that
+        // belongs to another app can crash the process. None ships with this
+        // app, so use the FXC compiler of Windows. WGPU_DX12_COMPILER can still
+        // override it.
+        desc.backend_options.dx12.shader_compiler = wgpu::Dx12Compiler::Fxc;
         if cfg!(not(debug_assertions)) {
             desc.flags = wgpu::InstanceFlags::empty();
         }
