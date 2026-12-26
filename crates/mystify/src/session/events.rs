@@ -68,6 +68,20 @@ impl Desk {
             Event::ExportDone(id, outcome) => self.export_done(ctx, id, outcome),
             Event::PickedDownloadFolder(path) => self.picked_download_folder(ctx, path),
             Event::ProfileSaved(username, name, result) => self.profile_saved(ctx, &username, &name, result),
+            Event::Friends(result) => {
+                self.friends_loading = false;
+                self.friends_loaded_at = Some(Instant::now());
+                match result {
+                    Ok(list) => {
+                        self.friends = list;
+                        self.friends_error = None;
+                    }
+                    Err(err) => {
+                        self.friends_error = Some(err);
+                    }
+                }
+                ctx.request_repaint();
+            }
         }
     }
 

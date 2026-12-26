@@ -112,7 +112,7 @@ impl Desk {
     }
     /// What is open next to the page: the song that plays, the queue, or devices.
     pub fn side_panel(&mut self, ui: &mut Ui) {
-        const PANES: [Pane; 4] = [Pane::Queue, Pane::Connect, Pane::AudioOutput, Pane::Details];
+        const PANES: [Pane; 5] = [Pane::Queue, Pane::Connect, Pane::AudioOutput, Pane::Details, Pane::Friends];
         let code = |p: Pane| PANES.iter().position(|x| *x == p).unwrap_or(3) as u8;
         let now = ui.ctx.time;
         // Lyrics take the place of the page. The panel slides away with what it showed.
@@ -150,11 +150,19 @@ impl Desk {
         if pane == Pane::Queue {
             return self.queue_view(ui, head, body);
         }
-        let title = if pane == Pane::Connect { tr("Devices") } else { tr("Audio output") };
+        let title = match pane {
+            Pane::Connect => tr("Devices"),
+            Pane::Friends => tr("Listening activity"),
+            _ => tr("Audio output"),
+        };
         text(ui, sub(head, 0., 0., head.width() - 36., HEAD), title, TEXT, Weight::Bold, WHITE);
         ui.in_rect("body", body.shrink2(vec2(PAD, 0.)), |ui| {
             ui.spacing = 12.;
-            if pane == Pane::Connect { self.connect_pane(ui) } else { self.devices(ui) }
+            match pane {
+                Pane::Connect => self.connect_pane(ui),
+                Pane::Friends => self.friends_pane(ui),
+                _ => self.devices(ui),
+            }
         });
     }
 

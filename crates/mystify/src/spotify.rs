@@ -350,6 +350,17 @@ impl Desk {
             let right_of_search = x + 56. + field;
             let mut x = w - 44.;
             self.me(ui, sub(a, x, 16., 32., 32.));
+            x -= 40.;
+            if icon(
+                ui,
+                "friends-toggle",
+                sub(a, x, 14., 36., 36.),
+                Icon::User,
+                tr("Listening activity"),
+                self.v.pane == Pane::Friends,
+            ) {
+                self.flip(Pane::Friends)
+            }
             for (i, label, route, on) in [
                 (Icon::Layers, "Extensions", Route::extensions(), matches!(self.route, Route::Extensions(_))),
                 (Icon::Folder, "Local files", Route::Files, self.route == Route::Files),
